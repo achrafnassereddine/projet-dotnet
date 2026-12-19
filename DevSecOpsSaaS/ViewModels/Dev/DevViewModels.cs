@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using DevSecOpsSaaS.ViewModels.Admin;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace DevSecOpsSaaS.ViewModels.Dev;
@@ -42,6 +43,11 @@ public class DevVulnerabiliteItemViewModel
     public string StatutLibelle { get; set; } = string.Empty;
     public DateTime DatePremiereDetection { get; set; }
     public string? Recommandation { get; set; }
+    public string? OutilDetection { get; set; }
+    public string? DepotUrl { get; set; }
+    public string? BrancheDetection { get; set; }
+    public string? CommitShaDetection { get; set; }
+    public List<AuditLogItemViewModel> Historique { get; set; } = new();
 }
 
 public class DevVulnerabilitesListeViewModel

@@ -1,0 +1,42 @@
+@inject DevSecOpsSaaS.Services.ContexteOrganisation ContexteOrg
+@{
+    ViewData["Title"] = "Acces refuse";
+}
+
+<div class="auth-container">
+    <div class="page-heading">
+        <h1>403 - Acces refuse</h1>
+        <p>Votre role courant ne vous permet pas d'acceder a cette section de la plateforme.</p>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body">
+            <div class="meta-grid mb-4" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+                <div>
+                    <div class="meta-item-label">Role actif</div>
+                    <div class="meta-item-value">@(ContexteOrg.Role?.ToString() ?? "Non authentifie")</div>
+                </div>
+                <div>
+                    <div class="meta-item-label">Organisation</div>
+                    <div class="meta-item-value">@(ContexteOrg.OrganisationId.HasValue ? $"#{ContexteOrg.OrganisationId}" : "Aucune")</div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                @if (ContexteOrg.EstAdmin)
+                {
+                    <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="btn-primary-enterprise">Console Administration</a>
+                }
+                else if (ContexteOrg.EstDeveloppeur)
+                {
+                    <a asp-area="Dev" asp-controller="Dashboard" asp-action="Index" class="btn-primary-enterprise">Espace Developpeur</a>
+                }
+                else if (ContexteOrg.EstAnalysteSoc)
+                {
+                    <a asp-area="Soc" asp-controller="Dashboard" asp-action="Index" class="btn-primary-enterprise">Console SOC</a>
+                }
+                <a asp-area="" asp-controller="Home" asp-action="Index" class="btn-ghost-enterprise">Retour a l'accueil</a>
+            </div>
+        </div>
+    </div>
+</div>

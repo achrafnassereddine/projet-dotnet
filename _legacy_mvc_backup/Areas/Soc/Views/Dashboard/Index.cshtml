@@ -1,0 +1,46 @@
+@model DevSecOpsSaaS.ViewModels.Soc.SocDashboardViewModel
+@{
+    ViewData["Title"] = "Operations SOC";
+}
+
+<div class="page-heading">
+    <h1>Vue d'ensemble SOC</h1>
+    <p>Supervision des alertes declenchees au-dessus du seuil de risque de l'organisation.</p>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="surface-card">
+            <div class="surface-card-body">
+                <div class="meta-item-label">Alertes nouvelles</div>
+                <div class="fs-3 fw-semibold">@Model.NbAlertesNouvelles</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="surface-card">
+            <div class="surface-card-body">
+                <div class="meta-item-label">En cours d'investigation</div>
+                <div class="fs-3 fw-semibold">@Model.NbAlertesEnCours</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="surface-card">
+            <div class="surface-card-body">
+                <div class="meta-item-label">Alertes resolues</div>
+                <div class="fs-3 fw-semibold">@Model.NbAlertesResolues</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="surface-card">
+            <div class="surface-card-body">
+                <div class="meta-item-label">Score reel max actif</div>
+                <div class="fs-3 fw-semibold">@Model.ScoreMaxActif.ToString("0.00")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<a class="btn-primary-enterprise" asp-area="Soc" asp-controller="Alertes" asp-action="Index">Ouvrir la file des alertes</a>

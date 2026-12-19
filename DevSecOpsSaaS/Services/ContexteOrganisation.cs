@@ -14,22 +14,43 @@ public class ContexteOrganisation
 
     private ClaimsPrincipal? User => _httpContextAccessor.HttpContext?.User;
 
-    public int? UtilisateurId
+    private string? TrouverClaim(params string[] noms)
     {
-        get
+        if (User == null)
         {
-            string? raw = User?.FindFirstValue("sub")
-                          ?? User?.FindFirstValue(ClaimTypes.NameIdentifier);
-            return int.TryParse(raw, out int id) ? id : null;
+            return null;
         }
+
+        foreach (var nom in noms)
+        {
+            var claim = User.Claims.FirstOrDefault(c =>
+                string.Equals(c.Type, nom, StringComparison.OrdinalIgnoreCase));
+            if (claim != null && !string.IsNullOrWhiteSpace(claim.Value))
+            {
+                return claim.Value;
+            }
+        }
+
+        return null;
     }
 
     public int? OrganisationId
     {
         get
         {
-            string? raw = User?.FindFirstValue("orgId");
-            return int.TryParse(raw, out int id) ? id : null;
+            string? val = TrouverClaim("orgId", "OrganisationId", "organisationId", "organisation_id", "org_id");
+            return int.TryParse(val, out int id) && id > 0 ? id : null;
+        }
+    }
+
+    public int OrganisationIdCourante => OrganisationId ?? 0;
+
+    public int? UtilisateurId
+    {
+        get
+        {
+            string? val = TrouverClaim(ClaimTypes.NameIdentifier, "sub", "UtilisateurId", "utilisateurId", "utilisateur_id");
+            return int.TryParse(val, out int id) && id > 0 ? id : null;
         }
     }
 
@@ -37,8 +58,8 @@ public class ContexteOrganisation
     {
         get
         {
-            string? raw = User?.FindFirstValue("projetId");
-            return int.TryParse(raw, out int id) ? id : null;
+            string? val = TrouverClaim("ProjetId", "projetId", "projet_id");
+            return int.TryParse(val, out int id) && id > 0 ? id : null;
         }
     }
 
@@ -46,8 +67,8 @@ public class ContexteOrganisation
     {
         get
         {
-            string? raw = User?.FindFirstValue("clePipelineId");
-            return int.TryParse(raw, out int id) ? id : null;
+            string? val = TrouverClaim("ClePipelineId", "clePipelineId", "cle_pipeline_id");
+            return int.TryParse(val, out int id) && id > 0 ? id : null;
         }
     }
 
@@ -55,9 +76,8 @@ public class ContexteOrganisation
     {
         get
         {
-            string? code = User?.FindFirstValue("role")
-                         ?? User?.FindFirstValue(ClaimTypes.Role);
-            return Enum.TryParse<RoleCode>(code, ignoreCase: true, out RoleCode parsed) ? parsed : null;
+            string? val = TrouverClaim(ClaimTypes.Role, "role");
+            return Enum.TryParse<RoleCode>(val, ignoreCase: true, out var role) ? role : null;
         }
     }
 
@@ -67,15 +87,7 @@ public class ContexteOrganisation
         && UtilisateurId.HasValue
         && Role.HasValue;
 
-    public bool EstAuthentifiePipeline =>
-        User?.Identity?.IsAuthenticated == true
-        && OrganisationId.HasValue
-        && ProjetIdPipeline.HasValue
-        && ClePipelineId.HasValue;
-
     public bool EstAdmin => EstAuthentifieHumain && Role == RoleCode.Admin;
-
     public bool EstDeveloppeur => EstAuthentifieHumain && Role == RoleCode.Developpeur;
-
     public bool EstAnalysteSoc => EstAuthentifieHumain && Role == RoleCode.AnalysteSOC;
 }

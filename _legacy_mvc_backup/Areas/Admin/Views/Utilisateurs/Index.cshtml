@@ -1,0 +1,131 @@
+@model DevSecOpsSaaS.ViewModels.Admin.GestionUtilisateursViewModel
+@{
+    ViewData["Title"] = "Utilisateurs et invitations";
+}
+
+<div class="page-heading">
+    <h1>Utilisateurs et invitations</h1>
+    <p>Administrez les membres de l'organisation et emettez des invitations a usage unique.</p>
+</div>
+
+@if (TempData["Succes"] is string okMsg)
+{
+    <div class="alert-enterprise-success">@okMsg</div>
+}
+@if (TempData["Erreur"] is string errMsg)
+{
+    <div class="alert-enterprise-danger">@errMsg</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="surface-card">
+            <div class="surface-card-header">
+                <h2 class="surface-card-title">Nouvelle invitation</h2>
+            </div>
+            <div class="surface-card-body">
+                <form asp-action="Inviter" method="post">
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+                    }
+
+                    <div class="mb-3">
+                        <label asp-for="NouvelleInvitation.Email" class="form-label"></label>
+                        <input asp-for="NouvelleInvitation.Email" class="form-control" placeholder="collaborateur@entreprise.com" />
+                        <span asp-validation-for="NouvelleInvitation.Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-4">
+                        <label asp-for="NouvelleInvitation.RoleId" class="form-label"></label>
+                        <select asp-for="NouvelleInvitation.RoleId" asp-items="Model.RolesDisponibles" class="form-select">
+                            <option value="">-- Selectionner un role --</option>
+                        </select>
+                        <span asp-validation-for="NouvelleInvitation.RoleId" class="text-danger small"></span>
+                    </div>
+
+                    <button type="submit" class="btn-primary-enterprise w-100">Generer l'invitation</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="surface-card mb-4">
+            <div class="surface-card-header">
+                <h2 class="surface-card-title">Membres de l'organisation</h2>
+            </div>
+            <div class="surface-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Nom</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Statut</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var u in Model.Utilisateurs)
+                            {
+                                <tr>
+                                    <td>@u.NomComplet</td>
+                                    <td class="text-dim">@u.Email</td>
+                                    <td>@u.RoleLibelle</td>
+                                    <td>@(u.EstActif ? "Actif" : "Inactif")</td>
+                                    <td class="text-end">
+                                        <form asp-action="BasculerActif" method="post" class="d-inline">
+                                            <input type="hidden" name="utilisateurId" value="@u.UtilisateurId" />
+                                            <button type="submit" class="btn-ghost-enterprise">
+                                                @(u.EstActif ? "Desactiver" : "Activer")
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="surface-card">
+            <div class="surface-card-header">
+                <h2 class="surface-card-title">Historique des invitations</h2>
+            </div>
+            <div class="surface-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Jeton</th>
+                                <th>Expiration</th>
+                                <th>Etat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var inv in Model.Invitations)
+                            {
+                                <tr>
+                                    <td>@inv.Email</td>
+                                    <td>@inv.RoleLibelle</td>
+                                    <td><code class="text-dim">@inv.Jeton</code></td>
+                                    <td class="text-dim">@inv.DateExpiration.ToString("dd/MM/yyyy")</td>
+                                    <td>@(inv.EstUtilisee ? "Utilisee" : "En attente")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

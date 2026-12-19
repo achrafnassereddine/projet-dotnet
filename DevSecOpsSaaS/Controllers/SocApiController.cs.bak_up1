@@ -1,0 +1,281 @@
+using System.ComponentModel.DataAnnotations;
+using DevSecOpsSaaS.Data;
+using DevSecOpsSaaS.Models.Enums;
+using DevSecOpsSaaS.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.EntityFrameworkCore;
+
+namespace DevSecOpsSaaS.Controllers;
+
+[ApiController]
+[IgnoreAntiforgeryToken]
+[Route("api/soc")]
+[Authorize(Roles = nameof(RoleCode.AnalysteSOC))]
+public class SocApiController : ControllerBase
+{
+    private readonly DevSecOpsContext _dbContext;
+    private readonly ContexteOrganisation _contexteOrganisation;
+    private readonly AuditService _auditService;
+
+    public SocApiController(
+        DevSecOpsContext dbContext,
+        ContexteOrganisation contexteOrganisation,
+        AuditService auditService)
+    {
+        _dbContext = dbContext;
+        _contexteOrganisation = contexteOrganisation;
+        _auditService = auditService;
+    }
+
+    [HttpGet("dashboard")]
+    public async Task<IActionResult> GetDashboard(CancellationToken cancellationToken)
+    {
+        string codeNouvelle = StatutAlerteCode.Nouvelle.ToString();
+        string codeEnCours = StatutAlerteCode.EnCours.ToString();
+        string codeResolue = StatutAlerteCode.Resolue.ToString();
+        string codeFauxPositif = StatutAlerteCode.FauxPositif.ToString();
+
+        var alertes = await _dbContext.Alertes
+            .Include(a => a.StatutAlerte)
+            .Include(a => a.Vulnerabilite)
+            .ToListAsync(cancellationToken);
+
+        decimal scoreMaxActif = alertes
+            .Where(a => a.StatutAlerte.Code == codeNouvelle || a.StatutAlerte.Code == codeEnCours)
+            .Select(a => (decimal?)a.Vulnerabilite.ScoreReel)
+            .Max() ?? 0m;
+
+        return Ok(new
+        {
+            nbAlertesNouvelles = alertes.Count(a => a.StatutAlerte.Code == codeNouvelle),
+            nbAlertesEnCours = alertes.Count(a => a.StatutAlerte.Code == codeEnCours),
+            nbAlertesResolues = alertes.Count(a => a.StatutAlerte.Code == codeResolue),
+            nbFauxPositifs = alertes.Count(a => a.StatutAlerte.Code == codeFauxPositif),
+            scoreMaxActif
+        });
+    }
+
+    [HttpGet("alertes")]
+    public async Task<IActionResult> GetAlertes(
+        [FromQuery] int? statutAlerteId = null,
+        [FromQuery] string? statutCode = null,
+        CancellationToken cancellationToken = default)
+    {
+        var statutsDisponibles = await _dbContext.StatutAlertes
+            .IgnoreQueryFilters()
+            .OrderBy(s => s.StatutAlerteId)
+            .Select(s => new
+            {
+                value = s.StatutAlerteId,
+                code = s.Code,
+                text = s.Libelle
+            })
+            .ToListAsync(cancellationToken);
+
+        int? effectiveStatutId = statutAlerteId;
+        if (!effectiveStatutId.HasValue && !string.IsNullOrWhiteSpace(statutCode))
+        {
+            var match = statutsDisponibles.FirstOrDefault(s =>
+                string.Equals(s.code, statutCode.Trim(), StringComparison.OrdinalIgnoreCase));
+            effectiveStatutId = match?.value;
+        }
+
+        var query = _dbContext.Alertes
+            .Include(a => a.StatutAlerte)
+            .Include(a => a.PrisEnChargePar)
+            .Include(a => a.Vulnerabilite)
+                .ThenInclude(v => v.Gravite)
+            .Include(a => a.Vulnerabilite)
+                .ThenInclude(v => v.Projet)
+            .AsQueryable();
+
+        if (effectiveStatutId.HasValue)
+        {
+            query = query.Where(a => a.StatutAlerteId == effectiveStatutId.Value);
+        }
+
+        var alertes = await query
+            .OrderByDescending(a => a.Vulnerabilite.ScoreReel)
+            .ThenByDescending(a => a.DateCreation)
+            .Select(a => new
+            {
+                alerteId = a.AlerteId,
+                statutAlerteId = a.StatutAlerteId,
+                statutCode = a.StatutAlerte.Code,
+                statutLibelle = a.StatutAlerte.Libelle,
+                dateCreation = a.DateCreation,
+                datePriseEnCharge = a.DatePriseEnCharge,
+                dateCloture = a.DateCloture,
+                commentaire = a.Commentaire,
+                notificationEnvoyee = a.NotificationEnvoyee,
+                analysteAssigneNom = a.PrisEnChargePar != null
+                    ? $"{a.PrisEnChargePar.Prenom} {a.PrisEnChargePar.Nom}"
+                    : null,
+                vulnerabiliteId = a.VulnerabiliteId,
+                cveId = a.Vulnerabilite.CveId,
+                titreVulnerabilite = a.Vulnerabilite.Titre,
+                package = a.Vulnerabilite.Package,
+                scoreBrut = a.Vulnerabilite.ScoreBrut,
+                scoreReel = a.Vulnerabilite.ScoreReel,
+                graviteCode = a.Vulnerabilite.Gravite.Code,
+                projetNom = a.Vulnerabilite.Projet.Nom,
+                projetExposeInternet = a.Vulnerabilite.Projet.ExposeInternet
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new
+        {
+            statutAlerteIdFiltre = effectiveStatutId,
+            statutsDisponibles,
+            alertes
+        });
+    }
+
+    [HttpPost("alertes/{id:int}/prendre-en-charge")]
+    public async Task<IActionResult> PrendreEnCharge(
+        int id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PrendreEnChargeRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_contexteOrganisation.UtilisateurId.HasValue)
+        {
+            return Unauthorized(new { message = "Session analyste invalide." });
+        }
+
+        var alerte = await _dbContext.Alertes
+            .Include(a => a.Vulnerabilite)
+                .ThenInclude(v => v.Projet)
+            .FirstOrDefaultAsync(a => a.AlerteId == id, cancellationToken);
+
+        if (alerte is null)
+        {
+            return NotFound(new { message = $"Alerte #{id} introuvable." });
+        }
+
+        string codeEnCours = StatutAlerteCode.EnCours.ToString();
+        var statutEnCours = await _dbContext.StatutAlertes
+            .IgnoreQueryFilters()
+            .FirstAsync(s => s.Code == codeEnCours, cancellationToken);
+
+        DateTime maintenant = DateTime.UtcNow;
+        alerte.StatutAlerteId = statutEnCours.StatutAlerteId;
+        alerte.DatePriseEnCharge ??= maintenant;
+        alerte.PrisEnChargeParId = _contexteOrganisation.UtilisateurId.Value;
+
+        if (!string.IsNullOrWhiteSpace(request?.Commentaire))
+        {
+            alerte.Commentaire = request.Commentaire.Trim();
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditService.EnregistrerAsync(
+            "ALERTE_SOC",
+            "ALERTE_PRISE_EN_CHARGE",
+            $"Alerte #{alerte.AlerteId} ({alerte.Vulnerabilite.CveId})",
+            $"Projet : {alerte.Vulnerabilite.Projet.Nom} | Note : {alerte.Commentaire ?? "Aucune"}",
+            projetId: alerte.Vulnerabilite.ProjetId,
+            vulnerabiliteId: alerte.VulnerabiliteId,
+            cancellationToken: cancellationToken);
+
+        return Ok(new
+        {
+            message = $"Alerte #{alerte.AlerteId} prise en charge (statut : {statutEnCours.Libelle}).",
+            alerteId = alerte.AlerteId,
+            statutAlerteId = statutEnCours.StatutAlerteId,
+            statutCode = statutEnCours.Code,
+            statutLibelle = statutEnCours.Libelle
+        });
+    }
+
+    [HttpPost("alertes/{id:int}/cloturer")]
+    public async Task<IActionResult> Cloturer(
+        int id,
+        [FromBody] CloturerAlerteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_contexteOrganisation.UtilisateurId.HasValue)
+        {
+            return Unauthorized(new { message = "Session analyste invalide." });
+        }
+
+        var alerte = await _dbContext.Alertes
+            .Include(a => a.Vulnerabilite)
+                .ThenInclude(v => v.Projet)
+            .FirstOrDefaultAsync(a => a.AlerteId == id, cancellationToken);
+
+        if (alerte is null)
+        {
+            return NotFound(new { message = $"Alerte #{id} introuvable." });
+        }
+
+        var statutCible = await _dbContext.StatutAlertes
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(s => s.StatutAlerteId == request.NouveauStatutAlerteId, cancellationToken);
+
+        if (statutCible is null)
+        {
+            return BadRequest(new { message = "Statut d'alerte invalide." });
+        }
+
+        bool estCloture = string.Equals(statutCible.Code, StatutAlerteCode.Resolue.ToString(), StringComparison.OrdinalIgnoreCase)
+                       || string.Equals(statutCible.Code, StatutAlerteCode.FauxPositif.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        if (!estCloture)
+        {
+            return BadRequest(new
+            {
+                message = "La cloture n'est autorisee que vers les statuts 'Resolue' ou 'FauxPositif'."
+            });
+        }
+
+        DateTime maintenant = DateTime.UtcNow;
+        alerte.StatutAlerteId = statutCible.StatutAlerteId;
+        alerte.DatePriseEnCharge ??= maintenant;
+        alerte.DateCloture = maintenant;
+        alerte.PrisEnChargeParId = _contexteOrganisation.UtilisateurId.Value;
+
+        if (!string.IsNullOrWhiteSpace(request.Commentaire))
+        {
+            alerte.Commentaire = request.Commentaire.Trim();
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        await _auditService.EnregistrerAsync(
+            "ALERTE_SOC",
+            $"ALERTE_CLOTUREE_{statutCible.Code.ToUpperInvariant()}",
+            $"Alerte #{alerte.AlerteId} ({alerte.Vulnerabilite.CveId})",
+            $"Disposition : {statutCible.Libelle} | Justification : {alerte.Commentaire ?? "Aucune"}",
+            projetId: alerte.Vulnerabilite.ProjetId,
+            vulnerabiliteId: alerte.VulnerabiliteId,
+            cancellationToken: cancellationToken);
+
+        return Ok(new
+        {
+            message = $"Alerte #{alerte.AlerteId} cloturee avec le statut '{statutCible.Libelle}'.",
+            alerteId = alerte.AlerteId,
+            statutAlerteId = statutCible.StatutAlerteId,
+            statutCode = statutCible.Code,
+            statutLibelle = statutCible.Libelle
+        });
+    }
+
+    public class PrendreEnChargeRequest
+    {
+        [StringLength(2000, ErrorMessage = "Le commentaire ne peut pas depasser 2000 caracteres.")]
+        public string? Commentaire { get; set; }
+    }
+
+    public class CloturerAlerteRequest
+    {
+        [Required(ErrorMessage = "Le nouveau statut de l'alerte est obligatoire.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Statut d'alerte invalide.")]
+        public int NouveauStatutAlerteId { get; set; }
+
+        [StringLength(2000, ErrorMessage = "Le commentaire ne peut pas depasser 2000 caracteres.")]
+        public string? Commentaire { get; set; }
+    }
+}

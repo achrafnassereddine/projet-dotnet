@@ -1,0 +1,109 @@
+@model DevSecOpsSaaS.Controllers.SaasOwnerController.SaasOwnerDashboardViewModel
+@{
+    ViewData["Title"] = "SaaS Owner — Provisionnement des Organisations";
+}
+
+<div class="landing-page" style="padding-top: 32px;">
+    <div class="d-flex justify-content-between align-items-center page-heading">
+        <div>
+            <h1>Provisionnement des organisations</h1>
+            <p>Creez des environnements clients isoles et delivrez un lien d'activation unique a leur administrateur.</p>
+        </div>
+        <form asp-action="DeconnexionOwner" method="post" class="m-0">
+            <button type="submit" class="btn-ghost-enterprise">Fermer la session Owner</button>
+        </form>
+    </div>
+
+    @if (TempData["LienActivationTenant"] is string lien)
+    {
+        <div class="alert-enterprise-success">
+            <div class="fw-semibold mb-1">@TempData["Succes"]</div>
+            <div class="small text-dim mb-1">Lien d'activation Admin (usage unique, valable 7 jours) :</div>
+            <code class="text-white user-select-all d-block">@lien</code>
+        </div>
+    }
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    <h2 class="surface-card-title">Accorder l'acces a une organisation</h2>
+                </div>
+                <div class="surface-card-body">
+                    <form asp-action="ProvisionnerOrganisation" method="post">
+                        @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                        {
+                            <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+                        }
+
+                        <div class="mb-3">
+                            <label asp-for="NouveauTenant.NomOrganisation" class="form-label"></label>
+                            <input asp-for="NouveauTenant.NomOrganisation" class="form-control" placeholder="Ex. Banque Atlantique Tech" />
+                            <span asp-validation-for="NouveauTenant.NomOrganisation" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-4">
+                            <label asp-for="NouveauTenant.EmailAdmin" class="form-label"></label>
+                            <input asp-for="NouveauTenant.EmailAdmin" class="form-control" placeholder="rssi@client.ma" />
+                            <span asp-validation-for="NouveauTenant.EmailAdmin" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn-primary-enterprise w-100">Creer et generer l'acces Admin</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    <h2 class="surface-card-title">Organisations provisionnees (@Model.Organisations.Count)</h2>
+                </div>
+                <div class="surface-card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Organisation</th>
+                                    <th>Creation</th>
+                                    <th>Membres</th>
+                                    <th>Projets</th>
+                                    <th>Activation Admin</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var org in Model.Organisations)
+                                {
+                                    <tr>
+                                        <td>#@org.OrganisationId</td>
+                                        <td class="fw-medium">@org.Nom</td>
+                                        <td class="text-dim small">@org.DateCreation.ToString("dd/MM/yyyy")</td>
+                                        <td>@org.NbUtilisateurs</td>
+                                        <td>@org.NbProjets</td>
+                                        <td class="small">
+                                            @if (!string.IsNullOrEmpty(org.InvitationAdminEnAttente))
+                                            {
+                                                <a asp-controller="Compte" asp-action="AccepterInvitation" asp-route-jeton="@org.InvitationAdminEnAttente" class="text-dim">
+                                                    Lien en attente
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-subtle">Active</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,80 @@
+@model DevSecOpsSaaS.ViewModels.Admin.ParametreScoringViewModel
+@{
+    ViewData["Title"] = "Scoring et Alertes";
+}
+
+<div class="page-heading">
+    <h1>Parametres de scoring et d'alerte</h1>
+    <p>Ajustez les ponderations par gravite, l'exposition reseau, le seuil SOC et le destinataire Telegram.</p>
+</div>
+
+@if (TempData["Succes"] is string msg)
+{
+    <div class="alert-enterprise-success">@msg</div>
+}
+
+<div class="surface-card" style="max-width: 780px;">
+    <div class="surface-card-body">
+        <form asp-action="Enregistrer" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <label asp-for="FacteurFaible" class="form-label"></label>
+                    <input asp-for="FacteurFaible" class="form-control" step="0.01" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="FacteurMoyenne" class="form-label"></label>
+                    <input asp-for="FacteurMoyenne" class="form-control" step="0.01" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="FacteurHaute" class="form-label"></label>
+                    <input asp-for="FacteurHaute" class="form-control" step="0.01" />
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="FacteurCritique" class="form-label"></label>
+                    <input asp-for="FacteurCritique" class="form-control" step="0.01" />
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <label asp-for="FacteurInternet" class="form-label"></label>
+                    <input asp-for="FacteurInternet" class="form-control" step="0.01" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="FacteurInterne" class="form-label"></label>
+                    <input asp-for="FacteurInterne" class="form-control" step="0.01" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="SeuilAlerte" class="form-label"></label>
+                    <input asp-for="SeuilAlerte" class="form-control" step="0.1" />
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label asp-for="TelegramChatId" class="form-label"></label>
+                <input asp-for="TelegramChatId" class="form-control" placeholder="Ex. -100200300400" />
+                <span asp-validation-for="TelegramChatId" class="text-danger small"></span>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn-primary-enterprise">Enregistrer les parametres</button>
+            </div>
+        </form>
+
+        <hr class="divider-hairline" />
+
+        <form asp-action="Recalculer" method="post" class="d-flex justify-content-between align-items-center">
+            <div>
+                <div class="fw-medium small">Recalcul global des scores de l'organisation</div>
+                <div class="text-subtle small">Applique les facteurs courants aux vulnerabilites enregistrees.</div>
+            </div>
+            <button type="submit" class="btn-ghost-enterprise">Recalculer</button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

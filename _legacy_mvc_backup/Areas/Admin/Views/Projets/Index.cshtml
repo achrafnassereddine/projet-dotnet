@@ -1,0 +1,62 @@
+@model IEnumerable<DevSecOpsSaaS.ViewModels.Admin.ProjetListeItemViewModel>
+@{
+    ViewData["Title"] = "Projets";
+}
+
+<div class="d-flex justify-content-between align-items-center page-heading">
+    <div>
+        <h1>Projets</h1>
+        <p>Configurez les depots, niveaux de criticite, exposition reseau et affectations developpeurs.</p>
+    </div>
+    <a class="btn-primary-enterprise" asp-action="Creer">Nouveau projet</a>
+</div>
+
+@if (TempData["Succes"] is string msg)
+{
+    <div class="alert-enterprise-success">@msg</div>
+}
+
+<div class="surface-card">
+    <div class="surface-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Projet</th>
+                        <th>Depot</th>
+                        <th>Criticite</th>
+                        <th>Exposition</th>
+                        <th>Devs</th>
+                        <th>Failles ouvertes</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Model)
+                    {
+                        <tr>
+                            <td class="fw-medium">@p.Nom</td>
+                            <td class="text-dim small">
+                                @if (Uri.TryCreate(p.DepotUrl, UriKind.Absolute, out var repoUri) && (repoUri.Scheme == Uri.UriSchemeHttp || repoUri.Scheme == Uri.UriSchemeHttps))
+                                {
+                                    <a href="@repoUri.AbsoluteUri" target="_blank" rel="noopener noreferrer">@p.DepotUrl</a>
+                                }
+                                else
+                                {
+                                    @p.DepotUrl
+                                }
+                            </td>
+                            <td>@p.CriticiteLibelle</td>
+                            <td>@(p.ExposeInternet ? "Internet" : "Interne")</td>
+                            <td>@p.NbDeveloppeurs</td>
+                            <td>@p.NbVulnerabilitesOuvertes</td>
+                            <td class="text-end">
+                                <a class="btn-ghost-enterprise" asp-action="Modifier" asp-route-id="@p.ProjetId">Modifier</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

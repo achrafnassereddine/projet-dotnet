@@ -1,0 +1,128 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bug,
+  CheckCircle2,
+  Clock,
+  Folder,
+  RefreshCw,
+} from 'lucide-react';
+import { devApi } from '../../api/devSoc';
+
+export default function DevDashboardPage() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (signal) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await devApi.dashboard(signal);
+      setData(res);
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(err?.message || 'Erreur lors du chargement.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  const cards = [
+    {
+      label: 'Projets affectes',
+      value: data?.nbProjetsAffectes ?? 0,
+      to: '/dev/projets',
+      icon: Folder,
+      tone: 'ds-tone-neutral',
+    },
+    {
+      label: 'Vulnerabilites ouvertes',
+      value: data?.nbVulnerabilitesOuvertes ?? 0,
+      to: '/dev/vulnerabilites?statutCode=Ouverte',
+      icon: Bug,
+      tone: 'ds-tone-danger',
+    },
+    {
+      label: 'En cours de correction',
+      value: data?.nbVulnerabilitesEnCours ?? 0,
+      to: '/dev/vulnerabilites?statutCode=EnCoursCorrection',
+      icon: Clock,
+      tone: 'ds-tone-warn',
+    },
+    {
+      label: 'Corrigees',
+      value: data?.nbVulnerabilitesCorrigees ?? 0,
+      to: '/dev/vulnerabilites?statutCode=Corrigee',
+      icon: CheckCircle2,
+      tone: 'ds-tone-ok',
+    },
+  ];
+
+  return (
+    <div className="ds-page">
+      <div className="ds-header-row">
+        <div>
+          <h2 className="ds-section-title">Vue d'ensemble Developpeur</h2>
+          <p className="spa-muted">Suivi des vulnerabilites detectees sur vos depots CI/CD.</p>
+        </div>
+        <button
+          type="button"
+          className="spa-btn spa-btn-ghost"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          <RefreshCw size={14} className={loading ? 'ds-spin' : ''} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="spa-alert spa-alert-error">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="ds-kpi-grid">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Link key={c.label} to={c.to} className={`ds-kpi-card ${c.tone}`}>
+              <div className="ds-kpi-head">
+                <span>{c.label}</span>
+                <Icon size={17} />
+              </div>
+              <div className="ds-kpi-value">{loading && !data ? '…' : c.value}</div>
+              <div className="ds-kpi-link">
+                <span>Ouvrir</span>
+                <ArrowRight size={13} />
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="ds-panel">
+        <h3 className="ds-panel-title">Actions rapides</h3>
+        <div className="ds-actions-row">
+          <Link to="/dev/vulnerabilites?statutCode=Ouverte" className="spa-btn spa-btn-primary ds-link-btn">
+            <Bug size={15} />
+            <span>Traiter les vulnerabilites ouvertes</span>
+          </Link>
+          <Link to="/dev/projets" className="spa-btn spa-btn-ghost ds-link-btn">
+            <Folder size={15} />
+            <span>Consulter mes projets</span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

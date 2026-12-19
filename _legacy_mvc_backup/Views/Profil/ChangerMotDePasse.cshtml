@@ -1,0 +1,44 @@
+@model DevSecOpsSaaS.ViewModels.Profil.ChangerMotDePasseViewModel
+@{
+    ViewData["Title"] = "Mot de passe";
+}
+
+<div style="max-width: 480px;">
+    <div class="page-heading">
+        <h1>Mot de passe</h1>
+        <p>Renouvelez votre secret d'authentification.</p>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body">
+            <form asp-action="ChangerMotDePasse" method="post">
+                <div class="mb-3">
+                    <label asp-for="MotDePasseActuel" class="form-label"></label>
+                    <input asp-for="MotDePasseActuel" class="form-control" />
+                    <span asp-validation-for="MotDePasseActuel" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="NouveauMotDePasse" class="form-label"></label>
+                    <input asp-for="NouveauMotDePasse" class="form-control" />
+                    <span asp-validation-for="NouveauMotDePasse" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="ConfirmationNouveauMotDePasse" class="form-label"></label>
+                    <input asp-for="ConfirmationNouveauMotDePasse" class="form-control" />
+                    <span asp-validation-for="ConfirmationNouveauMotDePasse" class="text-danger small"></span>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center">
+                    <a asp-action="Index" class="btn-ghost-enterprise">Annuler</a>
+                    <button type="submit" class="btn-primary-enterprise">Mettre a jour</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

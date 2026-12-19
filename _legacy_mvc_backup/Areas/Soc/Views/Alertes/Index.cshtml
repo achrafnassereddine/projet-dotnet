@@ -1,0 +1,124 @@
+@model DevSecOpsSaaS.ViewModels.Soc.SocAlertesListeViewModel
+@{
+    ViewData["Title"] = "Alertes SOC";
+    var idResolue = Model.StatutsDisponibles.FirstOrDefault(s => s.Text.Contains("Resolue", StringComparison.OrdinalIgnoreCase))?.Value;
+    var idFauxPositif = Model.StatutsDisponibles.FirstOrDefault(s => s.Text.Contains("Faux positif", StringComparison.OrdinalIgnoreCase))?.Value;
+}
+
+<div class="page-heading">
+    <h1>File des alertes SOC</h1>
+    <p>Prenez en charge les alertes critiques et consignez vos decisions de resolution ou de faux positif.</p>
+</div>
+
+@if (TempData["Succes"] is string okMsg)
+{
+    <div class="alert-enterprise-success">@okMsg</div>
+}
+@if (TempData["Erreur"] is string errMsg)
+{
+    <div class="alert-enterprise-danger">@errMsg</div>
+}
+
+<div class="surface-card mb-4">
+    <div class="surface-card-body">
+        <form asp-action="Index" method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label" for="statutAlerteId">Filtrer par statut d'alerte</label>
+                <select id="statutAlerteId" name="statutAlerteId" asp-items="Model.StatutsDisponibles" class="form-select">
+                    <option value="">Tous les statuts</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn-primary-enterprise w-100">Filtrer</button>
+                <a asp-action="Index" class="btn-ghost-enterprise">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="surface-card">
+    <div class="surface-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Alerte &amp; Faille</th>
+                        <th>Projet</th>
+                        <th>Score reel</th>
+                        <th>Statut</th>
+                        <th>Prise en charge / Cloture</th>
+                        <th>Traitement</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Alertes)
+                    {
+                        <tr>
+                            <td>
+                                <div class="fw-medium">#@a.AlerteId &middot; @a.CveId</div>
+                                <div class="text-dim small">@a.TitreVulnerabilite (<code>@a.Package</code>)</div>
+                                @if (!string.IsNullOrWhiteSpace(a.Commentaire))
+                                {
+                                    <div class="text-subtle small mt-1">Note : @a.Commentaire</div>
+                                }
+                            </td>
+                            <td>
+                                <div>@a.ProjetNom</div>
+                                <div class="text-subtle small">@(a.ProjetExposeInternet ? "Expose Internet" : "Interne") &middot; Notif : @(a.NotificationEnvoyee ? "Oui" : "Non")</div>
+                            </td>
+                            <td class="fw-semibold">@a.ScoreReel.ToString("0.00")</td>
+                            <td>@a.StatutLibelle</td>
+                            <td class="small text-dim">
+                                <div>Creation : @a.DateCreation.ToString("dd/MM HH:mm")</div>
+                                @if (a.DatePriseEnCharge.HasValue)
+                                {
+                                    <div>Prise en charge : @a.DatePriseEnCharge.Value.ToString("dd/MM HH:mm")</div>
+                                }
+                                @if (a.DateCloture.HasValue)
+                                {
+                                    <div>Cloture : @a.DateCloture.Value.ToString("dd/MM HH:mm")</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(a.AnalysteAssigneNom))
+                                {
+                                    <div class="text-subtle">Analyste : @a.AnalysteAssigneNom</div>
+                                }
+                            </td>
+                            <td style="min-width: 260px;">
+                                @if (a.StatutCode == "Nouvelle")
+                                {
+                                    <form asp-action="PrendreEnCharge" method="post" class="d-flex flex-column gap-2">
+                                        <input type="hidden" name="alerteId" value="@a.AlerteId" />
+                                        <input type="text" name="commentaire" class="form-control form-control-sm" placeholder="Note de prise en charge..." />
+                                        <button type="submit" class="btn-primary-enterprise">Prendre en charge</button>
+                                    </form>
+                                }
+                                else if (a.StatutCode == "EnCours")
+                                {
+                                    <form asp-action="Cloturer" method="post" class="d-flex flex-column gap-2">
+                                        <input type="hidden" name="AlerteId" value="@a.AlerteId" />
+                                        <select name="NouveauStatutAlerteId" class="form-select form-select-sm" required>
+                                            @if (!string.IsNullOrEmpty(idResolue))
+                                            {
+                                                <option value="@idResolue">Resolue</option>
+                                            }
+                                            @if (!string.IsNullOrEmpty(idFauxPositif))
+                                            {
+                                                <option value="@idFauxPositif">Faux positif</option>
+                                            }
+                                        </select>
+                                        <input type="text" name="Commentaire" class="form-control form-control-sm" placeholder="Justification de cloture..." required />
+                                        <button type="submit" class="btn-primary-enterprise">Cloturer l'alerte</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="text-subtle small">Cloturee</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

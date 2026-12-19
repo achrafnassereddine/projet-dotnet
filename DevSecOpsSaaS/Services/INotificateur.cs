@@ -9,5 +9,12 @@ public interface INotificateur
         Vulnerabilite vulnerabilite,
         Projet projet,
         string? telegramChatId,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? telegramBotToken = null);
+
+    Task<(bool Ok, string Message)> TesterConnexionAsync(
+        string? telegramChatId,
+        CancellationToken cancellationToken = default,
+        string? telegramBotToken = null,
+        string? organisationNom = null);
 }

@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ExternalLink,
+  Folder,
+  Globe,
+  Lock,
+  RefreshCw,
+} from 'lucide-react';
+import { devApi, formatDateFr, safeHttpUrl } from '../../api/devSoc';
+
+function criticiteClass(libelle) {
+  const s = String(libelle || '').toLowerCase();
+  if (s.includes('crit')) return 'ds-badge-danger';
+  if (s.includes('haut')) return 'ds-badge-high';
+  if (s.includes('moy')) return 'ds-badge-warn';
+  return 'ds-badge-neutral';
+}
+
+export default function DevProjetsPage() {
+  const [projets, setProjets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (signal) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await devApi.projets(signal);
+      setProjets(Array.isArray(res) ? res : []);
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(err?.message || 'Erreur lors du chargement des projets.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  return (
+    <div className="ds-page">
+      <div className="ds-header-row">
+        <div>
+          <h2 className="ds-section-title">Mes Projets ({projets.length})</h2>
+          <p className="spa-muted">Depots surveilles, exposition reseau et backlog de vulnerabilites.</p>
+        </div>
+        <button
+          type="button"
+          className="spa-btn spa-btn-ghost"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          <RefreshCw size={14} className={loading ? 'ds-spin' : ''} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="spa-alert spa-alert-error">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && projets.length === 0 ? (
+        <div className="ds-panel spa-muted">Chargement des projets...</div>
+      ) : projets.length === 0 ? (
+        <div className="ds-panel spa-muted">Aucun projet associe a votre organisation pour le moment.</div>
+      ) : (
+        <div className="ds-table-wrap">
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th>Projet</th>
+                <th>Criticite</th>
+                <th>Exposition</th>
+                <th>Ouvertes</th>
+                <th>En cours</th>
+                <th>Derniere analyse</th>
+                <th className="ds-col-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projets.map((p) => {
+                const url = safeHttpUrl(p.depotUrl);
+                return (
+                  <tr key={p.projetId}>
+                    <td>
+                      <div className="ds-cell-title">
+                        <Folder size={15} className="ds-muted-icon" />
+                        <strong>{p.nom}</strong>
+                      </div>
+                      {url ? (
+                        <a href={url} target="_blank" rel="noreferrer" className="ds-sub-link">
+                          <span>{url}</span>
+                          <ExternalLink size={11} />
+                        </a>
+                      ) : (
+                        <div className="ds-cell-sub">{p.depotUrl || '—'}</div>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`ds-badge ${criticiteClass(p.criticiteLibelle)}`}>
+                        {p.criticiteLibelle}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`ds-badge ${p.exposeInternet ? 'ds-badge-danger' : 'ds-badge-neutral'}`}>
+                        {p.exposeInternet ? <Globe size={11} /> : <Lock size={11} />}
+                        <span>{p.exposeInternet ? 'Expose Internet' : 'Interne'}</span>
+                      </span>
+                    </td>
+                    <td>
+                      <span className={p.nbOuvertes > 0 ? 'ds-count-danger' : 'ds-count-muted'}>
+                        {p.nbOuvertes}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={p.nbEnCours > 0 ? 'ds-count-warn' : 'ds-count-muted'}>
+                        {p.nbEnCours}
+                      </span>
+                    </td>
+                    <td className="ds-nowrap">{formatDateFr(p.derniereAnalyseDate)}</td>
+                    <td className="ds-col-right ds-nowrap">
+                      <Link
+                        to={`/dev/vulnerabilites?projetId=${p.projetId}`}
+                        className="spa-btn spa-btn-ghost ds-btn-sm ds-link-btn"
+                      >
+                        <span>Vulnerabilites</span>
+                        <ArrowRight size={13} />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

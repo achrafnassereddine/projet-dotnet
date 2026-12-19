@@ -1,0 +1,35 @@
+/* Logo DevSecOpsSaaS : remplace l'icone bouclier par le logo */
+.brand-logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+}
+
+.spa-brand-icon:has(.brand-logo-img),
+.lp-brand-mark:has(.brand-logo-img) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.brand-logo-mobile {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+/* Logo plus grand sur les pages de connexion */
+.spa-auth-brand .spa-brand-icon:has(.brand-logo-img) {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+
+.spa-brand-icon:has(.brand-logo-img) {
+  width: 38px;
+  height: 38px;
+}

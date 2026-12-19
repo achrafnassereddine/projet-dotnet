@@ -1,0 +1,99 @@
+@model IEnumerable<DevSecOpsSaaS.ViewModels.Admin.CleApiItemViewModel>
+@{
+    ViewData["Title"] = "Cles Pipeline CI/CD";
+    var projets = ViewBag.ProjetsDisponibles as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? new();
+}
+
+<div class="page-heading">
+    <h1>Cles Pipeline CI/CD</h1>
+    <p>Generez ou revoquez les jetons d'authentification utilises par vos pipelines sur POST /api/rapports.</p>
+</div>
+
+@if (TempData["CleGenereeUneFois"] is string cleClair)
+{
+    <div class="alert-enterprise-success">
+        <div class="fw-semibold mb-1">Cle generee (affichage unique) :</div>
+        <code class="text-white user-select-all">@cleClair</code>
+    </div>
+}
+@if (TempData["Succes"] is string okMsg)
+{
+    <div class="alert-enterprise-success">@okMsg</div>
+}
+@if (TempData["Erreur"] is string errMsg)
+{
+    <div class="alert-enterprise-danger">@errMsg</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="surface-card">
+            <div class="surface-card-header">
+                <h2 class="surface-card-title">Nouvelle cle</h2>
+            </div>
+            <div class="surface-card-body">
+                <form asp-action="Creer" method="post">
+                    <div class="mb-3">
+                        <label class="form-label" for="cleNom">Nom de la cle</label>
+                        <input id="cleNom" name="Nom" class="form-control" required placeholder="Ex. GitHub Actions Main" />
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="cleProjetId">Projet</label>
+                        <select id="cleProjetId" name="ProjetId" class="form-select" required>
+                            <option value="">-- Selectionner un projet --</option>
+                            @foreach (var p in projets)
+                            {
+                                <option value="@p.Value">@p.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn-primary-enterprise w-100">Generer la cle</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="surface-card">
+            <div class="surface-card-header">
+                <h2 class="surface-card-title">Cles enregistrees</h2>
+            </div>
+            <div class="surface-card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Nom</th>
+                                <th>Projet</th>
+                                <th>Prefixe</th>
+                                <th>Etat</th>
+                                <th>Dernier usage</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model)
+                            {
+                                <tr>
+                                    <td class="fw-medium">@c.Nom</td>
+                                    <td>@c.ProjetNom</td>
+                                    <td><code>@c.Prefixe...</code></td>
+                                    <td>@(c.EstRevoquee ? "Revoquee" : "Active")</td>
+                                    <td class="text-dim small">@(c.DerniereUtilisation?.ToString("dd/MM/yyyy HH:mm") ?? "Jamais")</td>
+                                    <td class="text-end">
+                                        @if (!c.EstRevoquee)
+                                        {
+                                            <form asp-action="Revoquer" asp-route-id="@c.ClePipelineId" method="post" class="d-inline">
+                                                <button type="submit" class="btn-ghost-enterprise">Revoquer</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

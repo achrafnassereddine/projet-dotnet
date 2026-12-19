@@ -11,15 +11,18 @@ public class RapportService
     private readonly DevSecOpsContext _dbContext;
     private readonly ScoringService _scoringService;
     private readonly AlerteService _alerteService;
+    private readonly AuditService _auditService;
 
     public RapportService(
         DevSecOpsContext dbContext,
         ScoringService scoringService,
-        AlerteService alerteService)
+        AlerteService alerteService,
+        AuditService auditService)
     {
         _dbContext = dbContext;
         _scoringService = scoringService;
         _alerteService = alerteService;
+        _auditService = auditService;
     }
 
     public async Task<RapportResultatDto> IngererRapportAsync(
@@ -62,10 +65,13 @@ public class RapportService
             DateTime maintenant = DateTime.UtcNow;
             clePipeline.DerniereUtilisation = maintenant;
 
+            string outilNormalise = rapport.Outil.Trim();
+            string acteurPipeline = $"Pipeline CI/CD ({outilNormalise})";
+
             var analyse = new Analyse
             {
                 DateAnalyse = maintenant,
-                Outil = rapport.Outil.Trim(),
+                Outil = outilNormalise,
                 CommitSha = rapport.CommitSha.Trim(),
                 Branche = rapport.Branche.Trim(),
                 NumeroBuild = rapport.NumeroBuild.Trim(),
@@ -78,7 +84,6 @@ public class RapportService
             _dbContext.Analyses.Add(analyse);
             await _dbContext.SaveChangesAsync(cancellationToken);
 
-            // Normalisation des items entrants (deduplication intra-rapport sur (CveId, Package))
             var itemsUniques = rapport.Vulnerabilites
                 .GroupBy(v => (CveId: v.CveId.Trim(), Package: v.Package.Trim()),
                          new CleCvePackageComparer())
@@ -91,6 +96,7 @@ public class RapportService
 
             var existantesProjet = await _dbContext.Vulnerabilites
                 .IgnoreQueryFilters()
+                .Include(v => v.AnalyseDetectee)
                 .Where(v => v.ProjetId == projet.ProjetId)
                 .ToListAsync(cancellationToken);
 
@@ -98,11 +104,14 @@ public class RapportService
                 .ToDictionary(v => (v.CveId, v.Package), new CleCvePackageComparer());
 
             int nbNouvelles = 0;
+            int nbReouvertes = 0;
             int nbAlertesGenerees = 0;
             decimal scoreMaxAnalyse = 0m;
             bool auMoinsUneBloquante = false;
 
             var vulnerabilitesAlerte = new List<(Vulnerabilite Vuln, bool DepasseSeuil)>();
+            var nouvellesEntites = new List<Vulnerabilite>();
+            var reouvertesEntites = new List<Vulnerabilite>();
 
             foreach (var item in itemsUniques)
             {
@@ -135,6 +144,8 @@ public class RapportService
 
                 if (existantesParCle.TryGetValue((cveId, pkg), out var vulnExistante))
                 {
+                    bool etaitCorrigee = vulnExistante.StatutVulnerabiliteId == statutCorrigeeId;
+
                     vulnExistante.Titre = item.Titre.Trim();
                     vulnExistante.Description = item.Description.Trim();
                     vulnExistante.Fichier = item.Fichier?.Trim();
@@ -145,9 +156,11 @@ public class RapportService
                     vulnExistante.GraviteId = graviteId;
                     vulnExistante.DateCorrection = null;
 
-                    if (vulnExistante.StatutVulnerabiliteId == statutCorrigeeId)
+                    if (etaitCorrigee)
                     {
                         vulnExistante.StatutVulnerabiliteId = statutOuverteId;
+                        nbReouvertes++;
+                        reouvertesEntites.Add(vulnExistante);
                     }
 
                     vulnerabilitesAlerte.Add((vulnExistante, scoring.DepasseSeuil));
@@ -175,23 +188,31 @@ public class RapportService
 
                     _dbContext.Vulnerabilites.Add(nouvelleVuln);
                     existantesParCle[(cveId, pkg)] = nouvelleVuln;
+                    nouvellesEntites.Add(nouvelleVuln);
                     nbNouvelles++;
                     vulnerabilitesAlerte.Add((nouvelleVuln, scoring.DepasseSeuil));
                 }
             }
 
-            // Cloture automatique des vulnerabilites actives absentes du rapport courant
+            // Cloture scopee par outil d'analyse : ne ferme que les vulnerabilites actives issues du meme scanner
             int nbCorrigeesAuto = 0;
+            var corrigeesEntites = new List<Vulnerabilite>();
             foreach (var vuln in existantesProjet)
             {
                 bool estActive = vuln.StatutVulnerabiliteId == statutOuverteId
                               || vuln.StatutVulnerabiliteId == statutEnCoursId;
 
-                if (estActive && !clesPresentes.Contains((vuln.CveId, vuln.Package)))
+                bool memeOutil = string.Equals(
+                    vuln.AnalyseDetectee?.Outil,
+                    outilNormalise,
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (estActive && memeOutil && !clesPresentes.Contains((vuln.CveId, vuln.Package)))
                 {
                     vuln.StatutVulnerabiliteId = statutCorrigeeId;
                     vuln.DateCorrection = maintenant;
                     nbCorrigeesAuto++;
+                    corrigeesEntites.Add(vuln);
                 }
             }
 
@@ -199,6 +220,51 @@ public class RapportService
             analyse.NbVulnerabilites = itemsUniques.Count;
 
             await _dbContext.SaveChangesAsync(cancellationToken);
+
+            foreach (var nv in nouvellesEntites)
+            {
+                await _auditService.EnregistrerAsync(
+                    "VULNERABILITE",
+                    "VULN_DETECTEE",
+                    $"{projet.Nom} · {nv.CveId}",
+                    $"Nouvelle faille ({nv.Package}) | Score brut {nv.ScoreBrut:0.0} -> reel {nv.ScoreReel:0.00} | Build {analyse.NumeroBuild}",
+                    projet.OrganisationId,
+                    null,
+                    acteurPipeline,
+                    projet.ProjetId,
+                    nv.VulnerabiliteId,
+                    cancellationToken);
+            }
+
+            foreach (var rv in reouvertesEntites)
+            {
+                await _auditService.EnregistrerAsync(
+                    "VULNERABILITE",
+                    "VULN_REGRESSION",
+                    $"{projet.Nom} · {rv.CveId}",
+                    $"Regression detectee ({rv.Package}) sur commit {analyse.CommitSha} (Build {analyse.NumeroBuild}) -> Statut Ouverte",
+                    projet.OrganisationId,
+                    null,
+                    acteurPipeline,
+                    projet.ProjetId,
+                    rv.VulnerabiliteId,
+                    cancellationToken);
+            }
+
+            foreach (var cv in corrigeesEntites)
+            {
+                await _auditService.EnregistrerAsync(
+                    "VULNERABILITE",
+                    "VULN_CORRIGEE_AUTO",
+                    $"{projet.Nom} · {cv.CveId}",
+                    $"Absente du scan {outilNormalise} ({analyse.NumeroBuild}) -> Statut Corrigee automatiquement",
+                    projet.OrganisationId,
+                    null,
+                    acteurPipeline,
+                    projet.ProjetId,
+                    cv.VulnerabiliteId,
+                    cancellationToken);
+            }
 
             foreach (var (vuln, depasseSeuil) in vulnerabilitesAlerte)
             {
@@ -214,6 +280,18 @@ public class RapportService
                     nbAlertesGenerees++;
                 }
             }
+
+            await _auditService.EnregistrerAsync(
+                "CI_CD",
+                "SCAN_INGERE",
+                $"{projet.Nom} ({outilNormalise})",
+                $"Branche {analyse.Branche} | Commit {analyse.CommitSha} | Build {analyse.NumeroBuild} | {itemsUniques.Count} faille(s), {nbNouvelles} nouvelle(s), {nbCorrigeesAuto} corrigee(s), ScoreMax={scoreMaxAnalyse:0.00}",
+                projet.OrganisationId,
+                null,
+                acteurPipeline,
+                projet.ProjetId,
+                null,
+                cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
 
@@ -248,4 +326,4 @@ public class RapportService
                 obj.CveId.ToLowerInvariant(),
                 obj.Package.ToLowerInvariant());
     }
-}  
+}

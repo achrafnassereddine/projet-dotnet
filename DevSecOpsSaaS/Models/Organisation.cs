@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace DevSecOpsSaaS.Models;
@@ -11,6 +11,8 @@ public partial class Organisation
 
     public DateTime DateCreation { get; set; }
 
+    public string? TelegramBotToken { get; set; }
+
     public virtual ICollection<Invitation> Invitations { get; set; } = new List<Invitation>();
 
     public virtual ParametreScoring? ParametreScoring { get; set; }
@@ -19,3 +21,4 @@ public partial class Organisation
 
     public virtual ICollection<Utilisateur> Utilisateurs { get; set; } = new List<Utilisateur>();
 }
+

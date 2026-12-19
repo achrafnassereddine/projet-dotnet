@@ -1,0 +1,73 @@
+@model DevSecOpsSaaS.ViewModels.Compte.InscriptionOrganisationViewModel
+@{
+    ViewData["Title"] = "Nouvelle organisation";
+}
+
+<div class="auth-container-wide">
+    <div class="page-heading">
+        <h1>Creer une organisation</h1>
+        <p>Initialisez un environnement isole et son compte administrateur principal.</p>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body">
+            <form asp-action="InscriptionOrganisation" method="post">
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                {
+                    <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+                }
+
+                <div class="mb-3">
+                    <label asp-for="NomOrganisation" class="form-label"></label>
+                    <input asp-for="NomOrganisation" class="form-control" placeholder="Ex. Atlas CyberOps" />
+                    <span asp-validation-for="NomOrganisation" class="text-danger small"></span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="Prenom" class="form-label"></label>
+                        <input asp-for="Prenom" class="form-control" />
+                        <span asp-validation-for="Prenom" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Nom" class="form-label"></label>
+                        <input asp-for="Nom" class="form-control" />
+                        <span asp-validation-for="Nom" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-7">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" placeholder="admin@entreprise.com" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-5">
+                        <label asp-for="Telephone" class="form-label"></label>
+                        <input asp-for="Telephone" class="form-control" />
+                        <span asp-validation-for="Telephone" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label asp-for="MotDePasse" class="form-label"></label>
+                        <input asp-for="MotDePasse" class="form-control" />
+                        <span asp-validation-for="MotDePasse" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="ConfirmationMotDePasse" class="form-label"></label>
+                        <input asp-for="ConfirmationMotDePasse" class="form-control" />
+                        <span asp-validation-for="ConfirmationMotDePasse" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-primary-enterprise w-100">Creer l'organisation</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

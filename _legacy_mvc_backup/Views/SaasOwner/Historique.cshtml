@@ -1,0 +1,80 @@
+@model IEnumerable<DevSecOpsSaaS.Models.JournalAudit>
+@{
+    ViewData["Title"] = "SaaS Owner — Journal d'Audit Global";
+    string? catFiltre = ViewBag.CategorieFiltre as string;
+    string? rechFiltre = ViewBag.RechercheFiltre as string;
+    var categories = new[] { "AUTHENTIFICATION", "CI_CD", "VULNERABILITE", "ALERTE_SOC", "ADMIN_SECURITE" };
+}
+
+<div class="landing-page" style="padding-top: 32px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center page-heading gap-2">
+        <div>
+            <h1>Journal d'Audit Global (Multi-Tenant)</h1>
+            <p>Supervision transverse des evenements de securite sur l'ensemble des organisations de la plateforme.</p>
+        </div>
+        <a asp-action="Index" class="btn-ghost-enterprise">&larr; Retour au Portail Owner</a>
+    </div>
+
+    <div class="surface-card mb-4">
+        <div class="surface-card-body">
+            <form method="get" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Categorie</label>
+                    <select name="categorie" class="form-select">
+                        <option value="">Toutes les categories</option>
+                        @foreach (var cat in categories)
+                        {
+                            <option value="@cat" selected="@(catFiltre == cat)">@cat</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Recherche</label>
+                    <input type="text" name="recherche" value="@rechFiltre" class="form-control" placeholder="Organisation, acteur, CVE, action..." />
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn-primary-enterprise w-100">Filtrer</button>
+                    <a asp-action="Historique" class="btn-ghost-enterprise">Reset</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date (UTC)</th>
+                            <th>Tenant</th>
+                            <th>Categorie</th>
+                            <th>Action</th>
+                            <th>Acteur</th>
+                            <th>Cible &amp; Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model)
+                        {
+                            <tr>
+                                <td class="small text-dim text-nowrap">@e.DateAction.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                                <td class="small fw-medium">@(e.Organisation?.Nom ?? "Plateforme")</td>
+                                <td><span class="badge bg-secondary">@e.Categorie</span></td>
+                                <td class="fw-semibold small">@e.Action</td>
+                                <td class="small">@e.ActeurNom</td>
+                                <td>
+                                    <div class="fw-medium small">@e.Cible</div>
+                                    @if (!string.IsNullOrWhiteSpace(e.Details))
+                                    {
+                                        <div class="text-subtle small">@e.Details</div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
