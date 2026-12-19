@@ -1,0 +1,60 @@
+@inject DevSecOpsSaaS.Services.ContexteOrganisation ContexteOrg
+@{
+    ViewData["Title"] = "Accueil";
+}
+
+<div class="auth-container-wide">
+    <div class="page-heading">
+        <h1>DevSecOpsSaaS</h1>
+        <p>Plateforme multi-tenant de centralisation des vulnérabilités, calcul de score pondéré et supervision SOC.</p>
+    </div>
+
+    <div class="surface-card mb-4">
+        <div class="surface-card-body">
+            <div class="meta-grid mb-4">
+                <div>
+                    <div class="meta-item-label">Architecture</div>
+                    <div class="meta-item-value">ASP.NET Core MVC &amp; REST API</div>
+                </div>
+                <div>
+                    <div class="meta-item-label">Isolation</div>
+                    <div class="meta-item-value">Multi-Tenant &amp; RBAC</div>
+                </div>
+                <div>
+                    <div class="meta-item-label">Pipeline CI/CD</div>
+                    <div class="meta-item-value">POST /api/rapports</div>
+                </div>
+            </div>
+
+            <p class="text-dim mb-4">
+                Centralisez les rapports d'analyse de sécurité (Trivy, SAST, SCA), appliquez vos facteurs de gravité et d'exposition au risque par organisation, et suivez la remédiation côté développement ainsi que le traitement des alertes côté SOC.
+            </p>
+
+            @if (ContexteOrg.EstAuthentifieHumain)
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    @if (ContexteOrg.EstAdmin)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Accéder à l'administration</a>
+                    }
+                    else if (ContexteOrg.EstDeveloppeur)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Dev" asp-controller="Dashboard" asp-action="Index">Accéder à l'espace développeur</a>
+                    }
+                    else if (ContexteOrg.EstAnalysteSoc)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Soc" asp-controller="Dashboard" asp-action="Index">Accéder à la console SOC</a>
+                    }
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="Profil" asp-action="Index">Mon profil</a>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn-primary-enterprise" asp-area="" asp-controller="Compte" asp-action="InscriptionOrganisation">Créer une organisation</a>
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="Compte" asp-action="Connexion">Se connecter</a>
+                </div>
+            }
+        </div>
+    </div>
+</div>

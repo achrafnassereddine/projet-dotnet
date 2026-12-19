@@ -1,0 +1,138 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, RefreshCw, Save, Sliders } from 'lucide-react';
+import { adminApi } from '../../api/appApi';
+
+export default function AdminParametresPage() {
+  const [form, setForm] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [recomputing, setRecomputing] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .parametres()
+      .then((d) => { if (active) setForm({ ...d, telegramChatId: d.telegramChatId || '' }); })
+      .catch((err) => { if (active) setError(err?.message || 'Erreur chargement parametres.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  async function handleSave(e) {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setSaving(true);
+    try {
+      const payload = {
+        facteurFaible: Number(form.facteurFaible),
+        facteurMoyenne: Number(form.facteurMoyenne),
+        facteurHaute: Number(form.facteurHaute),
+        facteurCritique: Number(form.facteurCritique),
+        facteurInternet: Number(form.facteurInternet),
+        facteurInterne: Number(form.facteurInterne),
+        seuilAlerte: Number(form.seuilAlerte),
+        telegramChatId: form.telegramChatId || null,
+      };
+      const res = await adminApi.saveParametres(payload);
+      setSuccess(res.message || 'Parametres enregistres.');
+    } catch (err) {
+      setError(err?.message || 'Enregistrement impossible.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRecalculer() {
+    setError('');
+    setSuccess('');
+    setRecomputing(true);
+    try {
+      const res = await adminApi.recalculerScores();
+      setSuccess(res.message || 'Scores recalcules.');
+    } catch (err) {
+      setError(err?.message || 'Recalcul impossible.');
+    } finally {
+      setRecomputing(false);
+    }
+  }
+
+  if (loading) return <p className="spa-muted">Chargement des parametres...</p>;
+  if (!form) return <div className="spa-alert spa-alert-error"><AlertTriangle size={16} /><span>{error}</span></div>;
+
+  const numField = (key, label) => (
+    <label className="spa-field" key={key}>
+      <span>{label}</span>
+      <input
+        type="number"
+        step="0.05"
+        min="0.1"
+        max="10"
+        className="spa-input spa-mono"
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        required
+      />
+    </label>
+  );
+
+  return (
+    <div className="spa-stack">
+      {error && <div className="spa-alert spa-alert-error"><AlertTriangle size={16} /><span>{error}</span></div>}
+      {success && <div className="spa-alert spa-alert-success"><CheckCircle2 size={16} /><span>{success}</span></div>}
+
+      <section className="spa-panel">
+        <div className="spa-panel-head">
+          <h2><Sliders size={16} /> Multiplicateurs de risque &amp; alertes Telegram</h2>
+          <button type="button" className="spa-btn spa-btn-ghost" onClick={handleRecalculer} disabled={recomputing}>
+            <RefreshCw size={14} /><span>{recomputing ? 'Recalcul...' : 'Recalculer les scores'}</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="spa-form">
+          <div className="spa-grid-3">
+            {numField('facteurFaible', 'Facteur Faible')}
+            {numField('facteurMoyenne', 'Facteur Moyenne')}
+            {numField('facteurHaute', 'Facteur Haute')}
+            {numField('facteurCritique', 'Facteur Critique')}
+            {numField('facteurInternet', 'Facteur Internet')}
+            {numField('facteurInterne', 'Facteur Interne')}
+          </div>
+
+          <div className="spa-grid-2">
+            <label className="spa-field">
+              <span>Seuil d'alerte SOC / Blocage CI (0 - 100)</span>
+              <input
+                type="number"
+                step="0.25"
+                min="0"
+                max="100"
+                className="spa-input spa-mono"
+                value={form.seuilAlerte}
+                onChange={(e) => setForm({ ...form, seuilAlerte: e.target.value })}
+                required
+              />
+            </label>
+            <label className="spa-field">
+              <span>Telegram Chat ID (optionnel)</span>
+              <input
+                className="spa-input spa-mono"
+                placeholder="-100..."
+                value={form.telegramChatId}
+                onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+              />
+            </label>
+          </div>
+
+          <div>
+            <button type="submit" className="spa-btn spa-btn-primary" disabled={saving}>
+              <Save size={15} /><span>{saving ? 'Enregistrement...' : 'Enregistrer les parametres'}</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

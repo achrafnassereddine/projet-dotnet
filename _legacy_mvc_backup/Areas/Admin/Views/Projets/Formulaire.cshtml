@@ -1,0 +1,67 @@
+@model DevSecOpsSaaS.ViewModels.Admin.ProjetFormViewModel
+@{
+    bool estEdition = Model.ProjetId.HasValue;
+    ViewData["Title"] = estEdition ? "Modifier un projet" : "Nouveau projet";
+}
+
+<div style="max-width: 720px;">
+    <div class="page-heading">
+        <h1>@(estEdition ? "Modifier le projet" : "Creer un projet")</h1>
+        <p>Parametres d'evaluation du risque et affectation des developpeurs.</p>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body">
+            <form asp-action="@(estEdition ? "Modifier" : "Creer")" method="post">
+                @if (estEdition)
+                {
+                    <input type="hidden" asp-for="ProjetId" />
+                }
+                <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Nom" class="form-label"></label>
+                    <input asp-for="Nom" class="form-control" />
+                    <span asp-validation-for="Nom" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="DepotUrl" class="form-label"></label>
+                    <input asp-for="DepotUrl" class="form-control" />
+                    <span asp-validation-for="DepotUrl" class="text-danger small"></span>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="CriticiteId" class="form-label"></label>
+                        <select asp-for="CriticiteId" asp-items="Model.CriticitesDisponibles" class="form-select">
+                            <option value="">-- Selectionner une criticite --</option>
+                        </select>
+                        <span asp-validation-for="CriticiteId" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check mb-2">
+                            <input asp-for="ExposeInternet" class="form-check-input" />
+                            <label asp-for="ExposeInternet" class="form-check-label text-dim"></label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="DeveloppeursSelectionnesIds" class="form-label"></label>
+                    <select asp-for="DeveloppeursSelectionnesIds" asp-items="Model.DeveloppeursDisponibles" class="form-select" multiple size="4"></select>
+                    <div class="form-text text-subtle">Maintenez Ctrl/Cmd pour selectionner plusieurs developpeurs.</div>
+                </div>
+
+                <div class="d-flex justify-content-between">
+                    <a asp-action="Index" class="btn-ghost-enterprise">Retour</a>
+                    <button type="submit" class="btn-primary-enterprise">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,376 @@
+﻿@inject DevSecOpsSaaS.Services.ContexteOrganisation ContexteOrg
+@{
+    ViewData["Title"] = "DevSecOpsSaaS — Gouvernance & Scoring Applicatif";
+}
+
+<div class="landing-page">
+    <section class="landing-hero">
+        <div>
+            <div class="landing-eyebrow">
+                <span class="landing-eyebrow-line" aria-hidden="true"></span>
+                <span>ARCHITECTURE MULTI-TENANT · .NET 10</span>
+            </div>
+
+            <h1 class="landing-title">
+                Priorisez les vulnérabilités selon l'exposition réelle de vos systèmes.
+            </h1>
+
+            <p class="landing-lead">
+                Centralisez les rapports issus de vos pipelines CI/CD, appliquez des pondérations métier par organisation et coordonnez la remédiation développeur et la réponse SOC sur un socle unifié.
+            </p>
+
+            <div class="landing-cta-group">
+                @if (ContexteOrg.EstAuthentifieHumain)
+                {
+                    if (ContexteOrg.EstAdmin)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Console Administration</a>
+                    }
+                    else if (ContexteOrg.EstDeveloppeur)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Dev" asp-controller="Dashboard" asp-action="Index">Espace Développeur</a>
+                    }
+                    else if (ContexteOrg.EstAnalysteSoc)
+                    {
+                        <a class="btn-primary-enterprise" asp-area="Soc" asp-controller="Dashboard" asp-action="Index">Console SOC</a>
+                    }
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="Profil" asp-action="Index">Mon profil</a>
+                }
+                else
+                {
+                    <a class="btn-primary-enterprise" asp-area="" asp-controller="Compte" asp-action="Connexion">Se connecter</a>
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="SaasOwner" asp-action="Index">Portail Owner</a>
+                }
+            </div>
+        </div>
+
+        <div class="telemetry-window" aria-label="Pipeline de traitement DevSecOpsSaaS">
+            <div class="telemetry-bar">
+                <span>POST /api/rapports</span>
+                <span class="telemetry-status">
+                    <span class="telemetry-status-dot" aria-hidden="true"></span>
+                    Transaction SQL Server
+                </span>
+            </div>
+            <div class="telemetry-body">
+                <div class="telemetry-row">
+                    <span class="telemetry-key">01 · Authentification</span>
+                    <span class="telemetry-val">Bearer ApiKey · SHA-256 vérifié</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-key">02 · Déduplication</span>
+                    <span class="telemetry-val">(ProjetId, CveId, Package)</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-key">03 · Scoring Pondéré</span>
+                    <span class="telemetry-val">ScoreBrut × FacteurGravité × Exposition</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-key">04 · Détection Correction</span>
+                    <span class="telemetry-val">Absente du build → Statut Corrigée</span>
+                </div>
+                <div class="telemetry-row">
+                    <span class="telemetry-key">05 · Escalade SOC</span>
+                    <span class="telemetry-val-critical">ScoreRéel ≥ SeuilAlerte → Alerte</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="landing-section" id="simulateur-scoring">
+        <div class="section-header">
+            <h2>Simulateur interactif de calcul de risque</h2>
+            <p>Testez en direct l'impact de la gravité, de l'exposition Internet et du seuil d'alerte sur le score réel et le statut bloquant d'un rapport CI/CD.</p>
+        </div>
+
+        <div class="interactive-grid">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    <h3 class="surface-card-title">Paramètres de la vulnérabilité &amp; du projet</h3>
+                </div>
+                <div class="surface-card-body">
+                    <div class="control-group">
+                        <div class="control-header">
+                            <label class="form-label m-0" for="simScoreBrut">Score brut (CVSS)</label>
+                            <span class="control-value" id="simScoreBrutVal">9.8</span>
+                        </div>
+                        <input type="range" id="simScoreBrut" class="range-enterprise" min="0" max="10" step="0.1" value="9.8" />
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-header">
+                            <span class="form-label m-0">Gravité &amp; multiplicateur</span>
+                            <span class="control-value" id="simGraviteFactorVal">× 2.50</span>
+                        </div>
+                        <div class="seg-group" role="group" aria-label="Gravité">
+                            <button type="button" class="seg-btn" data-gravite="Faible" data-factor="1.00">Faible (1.00)</button>
+                            <button type="button" class="seg-btn" data-gravite="Moyenne" data-factor="1.50">Moyenne (1.50)</button>
+                            <button type="button" class="seg-btn" data-gravite="Haute" data-factor="2.00">Haute (2.00)</button>
+                            <button type="button" class="seg-btn is-selected" data-gravite="Critique" data-factor="2.50">Critique (2.50)</button>
+                        </div>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-header">
+                            <span class="form-label m-0">Exposition réseau du projet</span>
+                            <span class="control-value" id="simExpoFactorVal">× 1.50</span>
+                        </div>
+                        <div class="seg-group" role="group" aria-label="Exposition">
+                            <button type="button" class="seg-btn" data-expo="Interne" data-factor="1.00">Réseau interne (1.00)</button>
+                            <button type="button" class="seg-btn is-selected" data-expo="Internet" data-factor="1.50">Exposé Internet (1.50)</button>
+                        </div>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-header">
+                            <label class="form-label m-0" for="simSeuil">Seuil d'alerte organisation</label>
+                            <span class="control-value" id="simSeuilVal">8.00</span>
+                        </div>
+                        <input type="range" id="simSeuil" class="range-enterprise" min="1" max="25" step="0.5" value="8.0" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="sim-output-card">
+                <div class="sim-score-banner">
+                    <div>
+                        <div class="meta-item-label">Score réel calculé</div>
+                        <div class="sim-score-number" id="simScoreReel">36.75</div>
+                    </div>
+                    <span class="verdict-pill verdict-blocked" id="simVerdictBadge">BLOQUANT · ALERTE SOC</span>
+                </div>
+
+                <div class="surface-card-body">
+                    <div class="meta-grid mb-3">
+                        <div>
+                            <div class="meta-item-label">Formule</div>
+                            <div class="meta-item-value small" id="simFormuleText">9.8 × 2.50 × 1.50</div>
+                        </div>
+                        <div>
+                            <div class="meta-item-label">Alerte SOC</div>
+                            <div class="meta-item-value small" id="simAlerteText">Générée (Nouvelle)</div>
+                        </div>
+                        <div>
+                            <div class="meta-item-label">Seuil cible</div>
+                            <div class="meta-item-value small" id="simSeuilCompare">≥ 8.00</div>
+                        </div>
+                    </div>
+
+                    <div class="meta-item-label mb-1">Aperçu réponse RapportResultatDto</div>
+                    <pre class="m-0 p-3 rounded text-dim small" style="background-color: var(--bg-field); border: 1px solid var(--line-hairline); overflow-x: auto;" id="simJsonPreview"></pre>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="landing-section" id="architecture">
+        <div class="section-header">
+            <h2>Mécanismes internes &amp; garanties de sécurité</h2>
+            <p>Explorez les piliers techniques qui encadrent chaque couche de la plateforme.</p>
+        </div>
+
+        <div class="tab-bar" role="tablist" aria-label="Piliers techniques">
+            <button type="button" class="tab-btn is-active" data-tab="tab-ingestion">Ingestion &amp; Scoring</button>
+            <button type="button" class="tab-btn" data-tab="tab-securite">Authentification &amp; Isolation</button>
+            <button type="button" class="tab-btn" data-tab="tab-roles">Parcours Admin, Dev &amp; SOC</button>
+        </div>
+
+        <div class="grid-3" id="tab-ingestion">
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">TRANSACTION UNIQUE</div>
+                    <h3>Ingestion atomique EF Core</h3>
+                    <p>Chaque rapport crée une entité Analyse, déduplique les entrées sur (ProjetId, CveId, Package) et valide l'ensemble des changements en une seule transaction.</p>
+                </div>
+                <div class="feature-meta">BeginTransactionAsync · Commit / Rollback</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">CYCLE DE VIE CVE</div>
+                    <h3>Réouverture et clôture auto</h3>
+                    <p>Une vulnérabilité corrigée qui réapparaît est repassée à Ouverte ; toute faille active absente du rapport courant passe à Corrigée avec DateCorrection.</p>
+                </div>
+                <div class="feature-meta">Suivi continu entre builds</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">NOTIFICATION RÉSILIENTE</div>
+                    <h3>Alertes &amp; Telegram non bloquants</h3>
+                    <p>Lorsqu'une vulnérabilité dépasse SeuilAlerte, une alerte est créée et TelegramNotifier tente l'envoi via HttpClient sans jamais faire échouer l'ingestion.</p>
+                </div>
+                <div class="feature-meta">Timeout maîtrisé · NotificationEnvoyee</div>
+            </article>
+        </div>
+
+        <div class="grid-3 d-none" id="tab-securite">
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">SESSION UTILISATEUR</div>
+                    <h3>JWT signé &amp; Cookie HttpOnly</h3>
+                    <p>Les jetons HMAC-SHA256 contiennent sub, role et orgId, sont stockés dans un cookie HttpOnly SameSite=Strict et protègent les redirections via Url.IsLocalUrl.</p>
+                </div>
+                <div class="feature-meta">BCrypt · Anti-CSRF global</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">PIPELINES CI/CD</div>
+                    <h3>Clés API hachées SHA-256</h3>
+                    <p>Les clés pipeline sont affichées une seule fois à la création, stockées sous forme d'empreinte SHA-256 et vérifiées avec contrôle immédiat de EstRevoquee.</p>
+                </div>
+                <div class="feature-meta">Schéma ApiKey · ProjetId déduit</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">CLOISONNEMENT DONNÉES</div>
+                    <h3>Filtres globaux multi-tenant</h3>
+                    <p>Le contexte d'organisation provient exclusivement des claims authentifiés et s'applique aux requêtes EF Core, incluant l'affectation développeur.</p>
+                </div>
+                <div class="feature-meta">Prévention cross-tenant &amp; anti-IDOR</div>
+            </article>
+        </div>
+
+        <div class="grid-3 d-none" id="tab-roles">
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">RÔLE ADMIN</div>
+                    <h3>Gouvernance &amp; paramétrage</h3>
+                    <p>Gestion des utilisateurs et invitations à usage unique, affectation des développeurs aux projets, clés pipeline et recalcul global des scores.</p>
+                </div>
+                <div class="feature-meta">/Admin/Dashboard</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">RÔLE DÉVELOPPEUR</div>
+                    <h3>Remédiation sur périmètre</h3>
+                    <p>Accès limité aux projets affectés, filtrage par projet et statut, et transition des vulnérabilités ouvertes vers EnCoursCorrection.</p>
+                </div>
+                <div class="feature-meta">/Dev/Vulnerabilites</div>
+            </article>
+            <article class="feature-card">
+                <div>
+                    <div class="feature-index">RÔLE ANALYSTE SOC</div>
+                    <h3>Investigation &amp; clôture</h3>
+                    <p>File d'alertes filtrable par statut, prise en charge horodatée (EnCours) et clôture commentée en Résolue ou Faux positif.</p>
+                </div>
+                <div class="feature-meta">/Soc/Alertes</div>
+            </article>
+        </div>
+    </section>
+
+    <section class="landing-section">
+        <div class="cta-banner">
+            <div>
+                <h2>Prêt à structurer votre gouvernance DevSecOps ?</h2>
+                <p>Connectez-vous à votre console dédiée ou accédez au portail de provisionnement SaaS Owner.</p>
+            </div>
+            <div class="landing-cta-group">
+                @if (ContexteOrg.EstAuthentifieHumain)
+                {
+                    <a class="btn-primary-enterprise" asp-area="" asp-controller="Profil" asp-action="Index">Accéder à mon profil</a>
+                }
+                else
+                {
+                    <a class="btn-primary-enterprise" asp-area="" asp-controller="Compte" asp-action="Connexion">Se connecter</a>
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="SaasOwner" asp-action="Index">Portail Owner</a>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const scoreInput = document.getElementById("simScoreBrut");
+            const seuilInput = document.getElementById("simSeuil");
+            const graviteBtns = document.querySelectorAll("[data-gravite]");
+            const expoBtns = document.querySelectorAll("[data-expo]");
+
+            if (scoreInput && seuilInput) {
+                let graviteFactor = 2.50;
+                let graviteLabel = "Critique";
+                let expoFactor = 1.50;
+                let expoLabel = "Internet";
+
+                function updateSimulation() {
+                    const brut = parseFloat(scoreInput.value) || 0;
+                    const seuil = parseFloat(seuilInput.value) || 8.0;
+                    const reel = Math.round(brut * graviteFactor * expoFactor * 100) / 100;
+                    const bloquant = reel >= seuil;
+
+                    document.getElementById("simScoreBrutVal").textContent = brut.toFixed(1);
+                    document.getElementById("simGraviteFactorVal").textContent = "× " + graviteFactor.toFixed(2);
+                    document.getElementById("simExpoFactorVal").textContent = "× " + expoFactor.toFixed(2);
+                    document.getElementById("simSeuilVal").textContent = seuil.toFixed(2);
+                    document.getElementById("simScoreReel").textContent = reel.toFixed(2);
+                    document.getElementById("simFormuleText").textContent =
+                        `${brut.toFixed(1)} × ${graviteFactor.toFixed(2)} × ${expoFactor.toFixed(2)}`;
+                    document.getElementById("simSeuilCompare").textContent = `≥ ${seuil.toFixed(2)}`;
+
+                    const badge = document.getElementById("simVerdictBadge");
+                    const alerteText = document.getElementById("simAlerteText");
+                    if (bloquant) {
+                        badge.textContent = "BLOQUANT · ALERTE SOC";
+                        badge.className = "verdict-pill verdict-blocked";
+                        alerteText.textContent = "Générée (Nouvelle)";
+                    } else {
+                        badge.textContent = "NON BLOQUANT · SUIVI";
+                        badge.className = "verdict-pill verdict-passed";
+                        alerteText.textContent = "Aucune";
+                    }
+
+                    const payload = {
+                        outil: "Trivy",
+                        gravite: graviteLabel,
+                        exposition: expoLabel,
+                        scoreBrut: brut,
+                        scoreReel: reel,
+                        bloquant: bloquant
+                    };
+                    document.getElementById("simJsonPreview").textContent = JSON.stringify(payload, null, 2);
+                }
+
+                scoreInput.addEventListener("input", updateSimulation);
+                seuilInput.addEventListener("input", updateSimulation);
+
+                graviteBtns.forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        graviteBtns.forEach(b => b.classList.remove("is-selected"));
+                        btn.classList.add("is-selected");
+                        graviteFactor = parseFloat(btn.dataset.factor);
+                        graviteLabel = btn.dataset.gravite;
+                        updateSimulation();
+                    });
+                });
+
+                expoBtns.forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        expoBtns.forEach(b => b.classList.remove("is-selected"));
+                        btn.classList.add("is-selected");
+                        expoFactor = parseFloat(btn.dataset.factor);
+                        expoLabel = btn.dataset.expo;
+                        updateSimulation();
+                    });
+                });
+
+                updateSimulation();
+            }
+
+            const tabBtns = document.querySelectorAll("[data-tab]");
+            const tabPanels = ["tab-ingestion", "tab-securite", "tab-roles"];
+            tabBtns.forEach(btn => {
+                btn.addEventListener("click", () => {
+                    tabBtns.forEach(b => b.classList.remove("is-active"));
+                    btn.classList.add("is-active");
+                    const targetId = btn.dataset.tab;
+                    tabPanels.forEach(id => {
+                        const panel = document.getElementById(id);
+                        if (panel) {
+                            panel.classList.toggle("d-none", id !== targetId);
+                        }
+                    });
+                });
+            });
+        })();
+    </script>
+}

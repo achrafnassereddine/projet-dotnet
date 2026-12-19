@@ -1,0 +1,341 @@
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileCode,
+  Filter,
+  GitBranch,
+  History,
+  Package,
+  Play,
+  RefreshCw,
+} from 'lucide-react';
+import { devApi, formatDateFr, formatScore, safeHttpUrl } from '../../api/devSoc';
+
+function graviteClass(code) {
+  const s = String(code || '').toLowerCase();
+  if (s.startsWith('crit')) return 'ds-badge-danger';
+  if (s.startsWith('haut')) return 'ds-badge-high';
+  if (s.startsWith('moy')) return 'ds-badge-warn';
+  return 'ds-badge-neutral';
+}
+
+function statutVulnClass(code) {
+  if (code === 'Corrigee') return 'ds-badge-ok';
+  if (code === 'EnCoursCorrection') return 'ds-badge-warn';
+  return 'ds-badge-danger';
+}
+
+export default function DevVulnerabilitesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const projetIdParam = searchParams.get('projetId') || '';
+  const statutIdParam = searchParams.get('statutId') || '';
+  const statutCodeParam = searchParams.get('statutCode') || '';
+
+  const [payload, setPayload] = useState({
+    projetsAffectes: [],
+    statutsDisponibles: [],
+    vulnerabilites: [],
+    statutIdFiltre: null,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
+
+  const load = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await devApi.vulnerabilites(
+          {
+            projetId: projetIdParam || undefined,
+            statutId: statutIdParam || undefined,
+            statutCode: !statutIdParam && statutCodeParam ? statutCodeParam : undefined,
+          },
+          signal
+        );
+        setPayload(res);
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setError(err?.message || 'Erreur lors du chargement des vulnerabilites.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [projetIdParam, statutIdParam, statutCodeParam]
+  );
+
+  useEffect(() => {
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  function updateFilter(key, val) {
+    const next = new URLSearchParams(searchParams);
+    if (key === 'statutId') next.delete('statutCode');
+    if (val) next.set(key, val);
+    else next.delete(key);
+    setSearchParams(next);
+  }
+
+  function resetFilters() {
+    setSearchParams({});
+  }
+
+  async function handlePasserEnCours(vuln) {
+    setBusyId(vuln.vulnerabiliteId);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await devApi.passerEnCours(vuln.vulnerabiliteId);
+      setSuccess(res?.message || `Vulnerabilite ${vuln.cveId} passee en cours.`);
+      await load();
+    } catch (err) {
+      setError(err?.message || 'Impossible de modifier le statut.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const selectedStatutValue =
+    statutIdParam || (payload.statutIdFiltre ? String(payload.statutIdFiltre) : '');
+
+  return (
+    <div className="ds-page">
+      <div className="ds-header-row">
+        <div>
+          <h2 className="ds-section-title">
+            Vulnerabilites ({payload.vulnerabilites.length})
+          </h2>
+          <p className="spa-muted">Classees par score pondere decroissant avec historique d'audit.</p>
+        </div>
+        <button
+          type="button"
+          className="spa-btn spa-btn-ghost"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          <RefreshCw size={14} className={loading ? 'ds-spin' : ''} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      <div className="ds-filter-bar">
+        <div className="ds-filter-label">
+          <Filter size={14} />
+          <span>Filtres</span>
+        </div>
+
+        <select
+          className="spa-input ds-select"
+          value={projetIdParam}
+          onChange={(e) => updateFilter('projetId', e.target.value)}
+        >
+          <option value="">Tous les projets</option>
+          {payload.projetsAffectes.map((p) => (
+            <option key={p.value} value={String(p.value)}>
+              {p.text}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="spa-input ds-select"
+          value={selectedStatutValue}
+          onChange={(e) => updateFilter('statutId', e.target.value)}
+        >
+          <option value="">Tous les statuts</option>
+          {payload.statutsDisponibles.map((s) => (
+            <option key={s.value} value={String(s.value)}>
+              {s.text}
+            </option>
+          ))}
+        </select>
+
+        {(projetIdParam || statutIdParam || statutCodeParam) && (
+          <button type="button" className="spa-btn spa-btn-ghost ds-btn-sm" onClick={resetFilters}>
+            Reinitialiser
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="spa-alert spa-alert-error" role="alert">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {success && (
+        <div className="ds-alert-ok" role="status" aria-live="polite">
+          <CheckCircle2 size={16} />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {loading && payload.vulnerabilites.length === 0 ? (
+        <div className="ds-panel spa-muted">Chargement des vulnerabilites...</div>
+      ) : payload.vulnerabilites.length === 0 ? (
+        <div className="ds-panel spa-muted">Aucune vulnerabilite ne correspond aux filtres actifs.</div>
+      ) : (
+        <div className="ds-table-wrap">
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th className="ds-col-expand" />
+                <th>CVE / Titre</th>
+                <th>Projet / Package</th>
+                <th>Gravite</th>
+                <th>Scores</th>
+                <th>Statut</th>
+                <th>Detection</th>
+                <th className="ds-col-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payload.vulnerabilites.map((v) => {
+                const isOpen = expandedId === v.vulnerabiliteId;
+                const depotHref = safeHttpUrl(v.depotUrl);
+                return (
+                  <Fragment key={v.vulnerabiliteId}>
+                    <tr className={isOpen ? 'ds-row-expanded' : ''}>
+                      <td className="ds-col-expand">
+                        <button
+                          type="button"
+                          className="ds-icon-btn"
+                          onClick={() => setExpandedId(isOpen ? null : v.vulnerabiliteId)}
+                          aria-expanded={isOpen} aria-controls={`vuln-detail-${v.vulnerabiliteId}`} aria-label={`${isOpen ? "Masquer" : "Afficher"} les détails de ${v.cveId}`}
+                        >
+                          {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                        </button>
+                      </td>
+                      <td>
+                        <div className="ds-mono-id">{v.cveId}</div>
+                        <div className="ds-cell-sub ds-clamp">{v.titre}</div>
+                      </td>
+                      <td>
+                        <div className="ds-cell-title">
+                          <strong>{v.projetNom}</strong>
+                        </div>
+                        <div className="ds-cell-sub ds-inline-meta">
+                          <Package size={11} />
+                          <span>{v.package}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`ds-badge ${graviteClass(v.graviteCode)}`}>
+                          {v.graviteLibelle}
+                        </span>
+                      </td>
+                      <td className="ds-nowrap">
+                        <div className="ds-score-main">{formatScore(v.scoreReel)}</div>
+                        <div className="ds-cell-sub">CVSS {formatScore(v.scoreBrut)}</div>
+                      </td>
+                      <td>
+                        <span className={`ds-badge ${statutVulnClass(v.statutCode)}`}>
+                          {v.statutLibelle}
+                        </span>
+                      </td>
+                      <td className="ds-nowrap">
+                        <div>{formatDateFr(v.datePremiereDetection)}</div>
+                        {v.outilDetection && <div className="ds-cell-sub">{v.outilDetection}</div>}
+                      </td>
+                      <td className="ds-col-right ds-nowrap">
+                        {v.statutCode === 'Ouverte' ? (
+                          <button
+                            type="button"
+                            className="spa-btn spa-btn-primary ds-btn-sm"
+                            disabled={busyId === v.vulnerabiliteId}
+                            onClick={() => handlePasserEnCours(v)}
+                          >
+                            <Play size={12} />
+                            <span>{busyId === v.vulnerabiliteId ? '...' : 'Passer en cours'}</span>
+                          </button>
+                        ) : (
+                          <span className="ds-cell-sub">—</span>
+                        )}
+                      </td>
+                    </tr>
+
+                    {isOpen && (
+                      <tr id={`vuln-detail-${v.vulnerabiliteId}`} className="ds-detail-row">
+                        <td colSpan={8}>
+                          <div className="ds-detail-grid">
+                            <div className="ds-detail-block">
+                              <h4>Details techniques</h4>
+                              <div className="ds-meta-list">
+                                <div>
+                                  <span><FileCode size={12} /> Localisation</span>
+                                  <code>
+                                    {v.fichier || '—'}
+                                    {v.ligne ? `:${v.ligne}` : ''}
+                                  </code>
+                                </div>
+                                <div>
+                                  <span><GitBranch size={12} /> Branche / Commit</span>
+                                  <code>
+                                    {v.brancheDetection || '—'}
+                                    {v.commitShaDetection ? ` · ${v.commitShaDetection.slice(0, 10)}` : ''}
+                                  </code>
+                                </div>
+                                {depotHref && (
+                                  <div>
+                                    <span>Depot</span>
+                                    <a href={depotHref} target="_blank" rel="noreferrer" className="ds-sub-link">
+                                      <span>{depotHref}</span>
+                                      <ExternalLink size={11} />
+                                    </a>
+                                  </div>
+                                )}
+                              </div>
+
+                              <h4 className="ds-mt">Recommandation</h4>
+                              <p className="ds-rec-text">
+                                {v.recommandation || 'Aucune recommandation fournie par le scanner.'}
+                              </p>
+                            </div>
+
+                            <div className="ds-detail-block">
+                              <h4><History size={13} /> Historique d'audit ({v.historique?.length || 0})</h4>
+                              {!v.historique || v.historique.length === 0 ? (
+                                <p className="spa-muted">Aucun evenement d'audit enregistre pour cette vulnerabilite.</p>
+                              ) : (
+                                <div className="ds-audit-list">
+                                  {v.historique.map((h) => (
+                                    <div key={h.journalAuditId} className="ds-audit-item">
+                                      <div className="ds-audit-top">
+                                        <strong>{h.action}</strong>
+                                        <span>{formatDateFr(h.dateAction)}</span>
+                                      </div>
+                                      <div className="ds-cell-sub">
+                                        {h.acteurNom} · {h.categorie}
+                                      </div>
+                                      {h.details && <div className="ds-audit-details">{h.details}</div>}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

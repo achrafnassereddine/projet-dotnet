@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Filter,
+  Globe,
+  Lock,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { formatDateFr, formatScore, socApi } from '../../api/devSoc';
+
+function graviteClass(code) {
+  const s = String(code || '').toLowerCase();
+  if (s.startsWith('crit')) return 'ds-badge-danger';
+  if (s.startsWith('haut')) return 'ds-badge-high';
+  if (s.startsWith('moy')) return 'ds-badge-warn';
+  return 'ds-badge-neutral';
+}
+
+function statutAlerteClass(code) {
+  if (code === 'Resolue') return 'ds-badge-ok';
+  if (code === 'FauxPositif') return 'ds-badge-neutral';
+  if (code === 'EnCours') return 'ds-badge-warn';
+  return 'ds-badge-danger';
+}
+
+export default function SocAlertesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const statutAlerteIdParam = searchParams.get('statutAlerteId') || '';
+  const statutCodeParam = searchParams.get('statutCode') || '';
+
+  const [payload, setPayload] = useState({
+    statutAlerteIdFiltre: null,
+    statutsDisponibles: [],
+    alertes: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  // Modal state: { type: 'take' | 'close', alerte, statutCibleId, commentaire }
+  const [modal, setModal] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!modal) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !submitting) setModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal, submitting]);
+
+  const closureStatuses = useMemo(
+    () =>
+      payload.statutsDisponibles.filter(
+        (s) => s.code === 'Resolue' || s.code === 'FauxPositif'
+      ),
+    [payload.statutsDisponibles]
+  );
+
+  const load = useCallback(
+    async (signal) => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await socApi.alertes(
+          {
+            statutAlerteId: statutAlerteIdParam || undefined,
+            statutCode: !statutAlerteIdParam && statutCodeParam ? statutCodeParam : undefined,
+          },
+          signal
+        );
+        setPayload(res);
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setError(err?.message || 'Erreur lors du chargement des alertes.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [statutAlerteIdParam, statutCodeParam]
+  );
+
+  useEffect(() => {
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  function updateStatutFilter(val) {
+    const next = new URLSearchParams(searchParams);
+    next.delete('statutCode');
+    if (val) next.set('statutAlerteId', val);
+    else next.delete('statutAlerteId');
+    setSearchParams(next);
+  }
+
+  function openTakeModal(alerte) {
+    setError('');
+    setModal({
+      type: 'take',
+      alerte,
+      commentaire: alerte.commentaire || '',
+    });
+  }
+
+  function openCloseModal(alerte) {
+    setError('');
+    const defaultStatus = closureStatuses[0]?.value ?? '';
+    setModal({
+      type: 'close',
+      alerte,
+      statutCibleId: defaultStatus,
+      commentaire: alerte.commentaire || '',
+    });
+  }
+
+  async function handleModalSubmit(e) {
+    e.preventDefault();
+    if (!modal) return;
+    setSubmitting(true);
+    setError('');
+    setSuccess('');
+    try {
+      let res;
+      if (modal.type === 'take') {
+        res = await socApi.prendreEnCharge(modal.alerte.alerteId, modal.commentaire);
+      } else {
+        res = await socApi.cloturer(
+          modal.alerte.alerteId,
+          modal.statutCibleId,
+          modal.commentaire
+        );
+      }
+      setSuccess(res?.message || 'Alerte mise a jour.');
+      setModal(null);
+      await load();
+    } catch (err) {
+      setError(err?.message || 'Echec de la mise a jour de l\'alerte.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const selectedStatutValue =
+    statutAlerteIdParam ||
+    (payload.statutAlerteIdFiltre ? String(payload.statutAlerteIdFiltre) : '');
+
+  return (
+    <div className="ds-page">
+      <div className="ds-header-row">
+        <div>
+          <h2 className="ds-section-title">Alertes SOC ({payload.alertes.length})</h2>
+          <p className="spa-muted">Triage, prise en charge et cloture avec justification auditee.</p>
+        </div>
+        <button
+          type="button"
+          className="spa-btn spa-btn-ghost"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          <RefreshCw size={14} className={loading ? 'ds-spin' : ''} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      <div className="ds-filter-bar">
+        <div className="ds-filter-label">
+          <Filter size={14} />
+          <span>Statut</span>
+        </div>
+        <select
+          className="spa-input ds-select"
+          value={selectedStatutValue}
+          onChange={(e) => updateStatutFilter(e.target.value)}
+        >
+          <option value="">Tous les statuts</option>
+          {payload.statutsDisponibles.map((s) => (
+            <option key={s.value} value={String(s.value)}>
+              {s.text}
+            </option>
+          ))}
+        </select>
+
+        {(statutAlerteIdParam || statutCodeParam) && (
+          <button
+            type="button"
+            className="spa-btn spa-btn-ghost ds-btn-sm"
+            onClick={() => setSearchParams({})}
+          >
+            Reinitialiser
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div className="spa-alert spa-alert-error" role="alert">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {success && (
+        <div className="ds-alert-ok" role="status" aria-live="polite">
+          <CheckCircle2 size={16} />
+          <span>{success}</span>
+        </div>
+      )}
+
+      {loading && payload.alertes.length === 0 ? (
+        <div className="ds-panel spa-muted">Chargement des alertes...</div>
+      ) : payload.alertes.length === 0 ? (
+        <div className="ds-panel spa-muted">Aucune alerte ne correspond au filtre selectionne.</div>
+      ) : (
+        <div className="ds-alert-cards">
+          {payload.alertes.map((a) => {
+            const isClosed = a.statutCode === 'Resolue' || a.statutCode === 'FauxPositif';
+            return (
+              <div key={a.alerteId} className="ds-alert-card">
+                <div className="ds-alert-card-head">
+                  <div className="ds-alert-badges">
+                    <span className="ds-mono-id">#{a.alerteId}</span>
+                    <span className="ds-mono-id">{a.cveId}</span>
+                    <span className={`ds-badge ${graviteClass(a.graviteCode)}`}>
+                      {a.graviteCode}
+                    </span>
+                    <span className={`ds-badge ${statutAlerteClass(a.statutCode)}`}>
+                      {a.statutLibelle}
+                    </span>
+                    <span className={`ds-badge ${a.projetExposeInternet ? 'ds-badge-danger' : 'ds-badge-neutral'}`}>
+                      {a.projetExposeInternet ? <Globe size={11} /> : <Lock size={11} />}
+                      <span>{a.projetExposeInternet ? 'Internet' : 'Interne'}</span>
+                    </span>
+                    <span className={`ds-badge ${a.notificationEnvoyee ? 'ds-badge-ok' : 'ds-badge-neutral'}`}>
+                      <Bell size={11} />
+                      <span>{a.notificationEnvoyee ? 'Telegram envoye' : 'Non notifie'}</span>
+                    </span>
+                  </div>
+
+                  <div className="ds-score-pill">
+                    <span>Score reel</span>
+                    <strong>{formatScore(a.scoreReel)}</strong>
+                    <small>CVSS {formatScore(a.scoreBrut)}</small>
+                  </div>
+                </div>
+
+                <div className="ds-alert-body">
+                  <h3>{a.titreVulnerabilite}</h3>
+                  <div className="ds-alert-meta">
+                    <span><strong>Projet :</strong> {a.projetNom}</span>
+                    <span className="ds-inline-meta">
+                      <Package size={12} /> {a.package}
+                    </span>
+                    <span><strong>Creee :</strong> {formatDateFr(a.dateCreation)}</span>
+                    {a.datePriseEnCharge && (
+                      <span><strong>Prise en charge :</strong> {formatDateFr(a.datePriseEnCharge)}</span>
+                    )}
+                    {a.dateCloture && (
+                      <span><strong>Cloturee :</strong> {formatDateFr(a.dateCloture)}</span>
+                    )}
+                    {a.analysteAssigneNom && (
+                      <span><strong>Analyste :</strong> {a.analysteAssigneNom}</span>
+                    )}
+                  </div>
+                  {a.commentaire && (
+                    <div className="ds-comment-box">
+                      <strong>Commentaire :</strong> {a.commentaire}
+                    </div>
+                  )}
+                </div>
+
+                {!isClosed && (
+                  <div className="ds-alert-actions">
+                    <button
+                      type="button"
+                      className="spa-btn spa-btn-ghost ds-btn-sm"
+                      onClick={() => openTakeModal(a)}
+                    >
+                      <UserCheck size={14} />
+                      <span>{a.statutCode === 'EnCours' ? 'Mettre a jour la note' : 'Prendre en charge'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="spa-btn spa-btn-primary ds-btn-sm"
+                      onClick={() => openCloseModal(a)}
+                      disabled={closureStatuses.length === 0}
+                    >
+                      <ShieldCheck size={14} />
+                      <span>Cloturer</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {modal && (
+        <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="soc-modal-title" onClick={(e) => { if (e.target === e.currentTarget && !submitting) setModal(null); }}>
+          <div className="ds-modal">
+            <div className="ds-modal-head">
+              <h3 id="soc-modal-title">
+                {modal.type === 'take'
+                  ? `Prendre en charge l'alerte #${modal.alerte.alerteId}`
+                  : `Cloturer l'alerte #${modal.alerte.alerteId}`}
+              </h3>
+              <button
+                type="button"
+                className="ds-icon-btn"
+                onClick={() => setModal(null)}
+                disabled={submitting}
+                aria-label="Fermer la fenêtre"
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="ds-cell-sub">
+              {modal.alerte.projetNom} · {modal.alerte.cveId} — {modal.alerte.titreVulnerabilite}
+            </div>
+
+            <form onSubmit={handleModalSubmit} className="spa-form">
+              {modal.type === 'close' && (
+                <label className="spa-field">
+                  <span>Disposition de cloture</span>
+                  <select
+                    className="spa-input"
+                    value={modal.statutCibleId}
+                    onChange={(e) => setModal({ ...modal, statutCibleId: e.target.value })}
+                    required
+                  >
+                    {closureStatuses.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.text}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              <label className="spa-field">
+                <span>Commentaire d'investigation / justification (max 2000 caracteres)</span>
+                <textarea
+                  className="spa-input ds-textarea"
+                  maxLength={2000}
+                  rows={4}
+                  value={modal.commentaire}
+                  onChange={(e) => setModal({ ...modal, commentaire: e.target.value })}
+                  placeholder={
+                    modal.type === 'take'
+                      ? 'Ex : Verification en cours sur la branche release...'
+                      : 'Ex : Correctif deploye en prod ou faux positif confirme...'
+                  }
+                />
+              </label>
+
+              <div className="ds-modal-actions">
+                <button
+                  type="button"
+                  className="spa-btn spa-btn-ghost"
+                  onClick={() => setModal(null)}
+                  disabled={submitting}
+                >
+                  Annuler
+                </button>
+                <button type="submit" className="spa-btn spa-btn-primary" disabled={submitting}>
+                  {submitting
+                    ? 'Enregistrement...'
+                    : modal.type === 'take'
+                      ? 'Confirmer la prise en charge'
+                      : 'Confirmer la cloture'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

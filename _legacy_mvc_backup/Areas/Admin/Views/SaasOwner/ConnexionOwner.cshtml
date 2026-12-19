@@ -1,0 +1,34 @@
+@model DevSecOpsSaaS.Controllers.SaasOwnerController.OwnerLoginViewModel
+@{
+    ViewData["Title"] = "SaaS Owner — Authentification";
+}
+
+<div class="auth-container">
+    <div class="page-heading">
+        <h1>Portail Proprietaire SaaS</h1>
+        <p>Authentifiez-vous avec votre cle maitre pour provisionner et superviser les organisations clientes.</p>
+    </div>
+
+    <div class="surface-card">
+        <div class="surface-card-body">
+            <form asp-action="ConnexionOwner" method="post">
+                @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                {
+                    <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+                }
+
+                <div class="mb-4">
+                    <label asp-for="MasterKey" class="form-label"></label>
+                    <input asp-for="MasterKey" class="form-control" autocomplete="off" placeholder="••••••••••••" />
+                    <span asp-validation-for="MasterKey" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn-primary-enterprise w-100">Acceder au provisionnement</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,404 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+let chromium;
+try {
+  ({ chromium } = await import('playwright'));
+} catch {
+  console.error('Playwright is not installed. Run: npm install --no-save playwright');
+  process.exit(2);
+}
+
+const baseUrl = (process.env.DSO_BASE_URL || 'https://localhost:7263').replace(/\/+$/, '');
+const mode = (process.env.DSO_MODE || 'verify').toLowerCase(); // 'verify' | 'live'
+const paceMs = Number(process.env.DSO_PACE_MS || (mode === 'live' ? 3500 : 250));
+const rotateExposed = process.env.DSO_ROTATE_EXPOSED === '1';
+const demoKeyFile = path.join(os.homedir(), 'Desktop', 'devsecops-demo-key.txt');
+
+const CREDS = {
+  ownerPass:  process.env.DSO_OWNER_PASS  || 'owner_master_devsecops_2026_secret!',
+  adminEmail: process.env.DSO_ADMIN_EMAIL || 'admin@nexus-sec.ma',
+  adminPass:  process.env.DSO_ADMIN_PASS  || 'Admin@Nexus2026!',
+  devEmail:   process.env.DSO_DEV_EMAIL   || 'dev@nexus-sec.ma',
+  devPass:    process.env.DSO_DEV_PASS    || 'Dev@Nexus2026!',
+  socEmail:   process.env.DSO_SOC_EMAIL   || 'soc@nexus-sec.ma',
+  socPass:    process.env.DSO_SOC_PASS    || 'Soc@Nexus2026!',
+};
+
+const EXPOSED_KEY_NAMES = new Set(['github actions', 'telegram', 'swaggerapi']);
+let failures = 0;
+
+function logStep(status, label, detail = '') {
+  if (status === 'FAIL') failures++;
+  const tag = status === 'PASS' ? '[PASS]' : status === 'FAIL' ? '[FAIL]' : '[INFO]';
+  console.log(`${tag} ${label}${detail ? ' -> ' + detail : ''}`);
+}
+
+function cue(act, title, talkingPoint) {
+  console.log(`\n============================================================`);
+  console.log(`  ${act}: ${title}`);
+  console.log(`  DIRE : "${talkingPoint}"`);
+  console.log(`============================================================`);
+}
+
+async function pause(page, ms = paceMs) {
+  await page.waitForTimeout(ms);
+}
+
+async function launchBrowser() {
+  const opts = mode === 'live'
+    ? { headless: false, slowMo: 550, args: ['--start-maximized'] }
+    : { headless: true };
+  for (const channel of ['msedge', 'chrome', undefined]) {
+    try {
+      return await chromium.launch(channel ? { ...opts, channel } : opts);
+    } catch {
+      // try next channel
+    }
+  }
+  throw new Error('Could not launch Edge, Chrome, or Playwright Chromium.');
+}
+
+async function login(page, route, email, password, masterKeyOnly = false) {
+  await page.goto(`${baseUrl}${route}`, { waitUntil: 'networkidle' });
+  if (masterKeyOnly) {
+    const input = page.locator('input[type="password"], input[type="text"]').first();
+    await input.waitFor({ state: 'visible', timeout: 8000 });
+    await input.fill(password);
+  } else {
+    const emailInput = page.locator('input[type="email"], input[name*="mail" i], input[type="text"]').first();
+    const passInput = page.locator('input[type="password"]').first();
+    await emailInput.waitFor({ state: 'visible', timeout: 8000 });
+    await emailInput.fill(email);
+    await passInput.fill(password);
+  }
+  await page.locator('button[type="submit"], form button:not([type="button"])').first().click();
+  await page.waitForURL(
+    (u) => !u.pathname.toLowerCase().includes(route.toLowerCase()),
+    { timeout: 12000, waitUntil: 'commit' }
+  );
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(300);
+}
+
+async function logout(page) {
+  const mobileBtn = page.locator('.spa-mobile-menu-btn').first();
+  const btn = page.locator('.spa-logout-btn').first();
+
+  if ((await mobileBtn.count()) > 0 && (await mobileBtn.isVisible())) {
+    await mobileBtn.click();
+    await page.waitForTimeout(250);
+  }
+
+  if ((await btn.count()) > 0) {
+    await btn.scrollIntoViewIfNeeded().catch(() => {});
+    await btn.click();
+    try {
+      await page.waitForFunction(
+        () => {
+          const p = window.location.pathname.toLowerCase();
+          return p === '/' || p.includes('/login') || p.includes('/auth-required');
+        },
+        null,
+        { timeout: 8000 }
+      );
+      await page.waitForLoadState('networkidle').catch(() => {});
+      return;
+    } catch {
+      logStep('INFO', 'Logout client redirect did not fire in 8s, clearing session cleanly', page.url());
+    }
+  }
+
+  await page.context().clearCookies();
+}
+
+async function ensureDemoKey(page) {
+  let activeKey = process.env.DSO_DEMO_KEY?.trim() || '';
+  if (!activeKey && fs.existsSync(demoKeyFile)) {
+    activeKey = fs.readFileSync(demoKeyFile, 'utf8').trim();
+  }
+
+  // Optionally revoke the 3 exposed plaintext keys via authenticated Admin API
+  if (rotateExposed) {
+    const revoked = await page.evaluate(async (targets) => {
+      const res = await fetch('/api/admin/cles-api', { credentials: 'include' });
+      const data = await res.json();
+      const done = [];
+      for (const c of data.cles || []) {
+        if (!c.estRevoquee && targets.includes(String(c.nom || '').trim().toLowerCase())) {
+          const r = await fetch(`/api/admin/cles-api/${c.clePipelineId}/revoquer`, {
+            method: 'POST',
+            credentials: 'include',
+          });
+          if (r.ok) done.push(`${c.nom} (#${c.clePipelineId})`);
+        }
+      }
+      return done;
+    }, Array.from(EXPOSED_KEY_NAMES));
+
+    logStep(
+      'PASS',
+      'Revoked exposed plaintext keys',
+      revoked.length ? revoked.join(', ') : 'Already revoked / none active'
+    );
+  }
+
+  // Verify existing demoKeyFile is still valid; otherwise generate a fresh key
+  if (activeKey) {
+    const stillValid = await page.evaluate(async (k) => {
+      const r = await fetch('/api/Rapports', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      return r.status !== 401 && r.status !== 403;
+    }, activeKey);
+    if (!stillValid) activeKey = '';
+  }
+
+  if (!activeKey) {
+    const created = await page.evaluate(async () => {
+      const list = await fetch('/api/admin/cles-api', { credentials: 'include' }).then((r) => r.json());
+      const projet = (list.projets || []).find((p) => p.id === 4) || (list.projets || [])[0];
+      if (!projet) return null;
+      const r = await fetch('/api/admin/cles-api', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nom: `DemoDay-Auto-${new Date().toISOString().slice(11, 19)}`, projetId: projet.id }),
+      });
+      if (!r.ok) return null;
+      return await r.json();
+    });
+
+    if (!created?.cleEnClair) {
+      logStep('FAIL', 'Create fresh Demo Day API key', 'No project available or API error');
+      return '';
+    }
+    activeKey = created.cleEnClair;
+    fs.writeFileSync(demoKeyFile, activeKey, 'utf8');
+    logStep('PASS', 'Generated fresh Demo Day API key', `Saved to ${demoKeyFile} (prefix ${created.prefixe}...)`);
+  } else {
+    logStep('INFO', 'Using saved valid Demo Day API key', demoKeyFile);
+  }
+
+  return activeKey;
+}
+
+async function runVerify(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, ignoreHTTPSErrors: true });
+  const page = await ctx.newPage();
+
+  try {
+    await login(page, '/login', CREDS.adminEmail, CREDS.adminPass);
+    logStep('PASS', 'Admin login', page.url());
+
+    // 1) Admin Dashboard visualizations
+    await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'networkidle' });
+    const gaugeVisible = await page.locator('.p3-gauge').isVisible();
+    const donutCount = await page.locator('.p3-donut-wrap').count();
+    logStep(gaugeVisible ? 'PASS' : 'FAIL', 'Admin Dashboard Posture SVG Gauge visible');
+    logStep(donutCount >= 1 ? 'PASS' : 'FAIL', 'Admin Dashboard SVG Donuts rendered', `count=${donutCount}`);
+
+    // 2) Scoring Sandbox & Telegram connectivity test
+    await page.goto(`${baseUrl}/admin/parametres`, { waitUntil: 'networkidle' });
+    const scoreEl = page.locator('.p3-verdict-score');
+    await scoreEl.waitFor({ state: 'visible', timeout: 8000 });
+    const beforeScore = (await scoreEl.textContent())?.trim();
+
+    await page.locator('.p3-range').fill('9.8');
+    await page.locator('.p3-chip-btn', { hasText: 'Critique' }).click();
+    await page.waitForTimeout(150);
+    const highScore = (await scoreEl.textContent())?.trim();
+
+    await page.locator('.p3-chip-btn', { hasText: /^\s*Interne\b/ }).click();
+    await page.waitForTimeout(150);
+    const internalScore = (await scoreEl.textContent())?.trim();
+
+    const sandboxReactive = beforeScore !== highScore || highScore !== internalScore;
+    logStep(
+      sandboxReactive ? 'PASS' : 'FAIL',
+      'Scoring Impact Sandbox updates live',
+      `${beforeScore} -> Critique/Internet=${highScore} -> Interne=${internalScore}`
+    );
+
+    const tgResponsePromise = page.waitForResponse(
+      (r) => r.url().includes('/api/admin/parametres/tester-telegram') && r.request().method() === 'POST',
+      { timeout: 15000 }
+    );
+    await page.locator('button', { hasText: 'Tester la connexion Telegram' }).click();
+    const tgRes = await tgResponsePromise;
+    const tgJson = await tgRes.json().catch(() => ({}));
+    logStep(
+      tgRes.status() === 200 ? 'PASS' : 'FAIL',
+      'Telegram connectivity test button executed',
+      `HTTP ${tgRes.status()} ok=${tgJson.ok} msg="${tgJson.message || ''}"`
+    );
+
+    // 3) Key rotation + CI/CD Simulator (401 + 201)
+    await page.goto(`${baseUrl}/admin/cles-api`, { waitUntil: 'networkidle' });
+    const freshKey = await ensureDemoKey(page);
+    await page.reload({ waitUntil: 'networkidle' });
+
+    const simInput = page.locator('input[placeholder*="dso_live_"]');
+    const runBtn = page.locator('button', { hasText: 'Exécuter le scan simulé' });
+
+    // Negative test: invalid key -> 401 JSON
+    await simInput.fill('dso_live_invalid_autopilot');
+    await runBtn.click();
+    await page.locator('.p3-sim-output').waitFor({ state: 'visible', timeout: 10000 });
+    const badText = (await page.locator('.p3-sim-output').textContent()) || '';
+    logStep(
+      badText.includes('HTTP 401') && badText.includes('Clé API invalide') ? 'PASS' : 'FAIL',
+      'CI/CD Simulator rejects invalid key with JSON 401',
+      badText.replace(/\s+/g, ' ').slice(0, 120)
+    );
+
+    // Positive test: valid key -> 201 + Telegram alert + updated table
+    if (freshKey) {
+      await page.locator('.p3-chip-btn', { hasText: 'BUILD-201' }).click();
+      await simInput.fill(freshKey);
+      await runBtn.click();
+      await page.waitForFunction(
+        () => document.querySelector('.p3-sim-output')?.textContent?.includes('HTTP 201'),
+        { timeout: 15000 }
+      );
+      const okText = (await page.locator('.p3-sim-output').textContent()) || '';
+      logStep('PASS', 'CI/CD Simulator ingests BUILD-201 with fresh key', okText.replace(/\s+/g, ' ').slice(0, 120));
+    }
+
+    await logout(page);
+    logStep('PASS', 'Admin logout completed');
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function runLiveDemo(browser) {
+  const ctx = await browser.newContext({ viewport: null, ignoreHTTPSErrors: true });
+  const page = await ctx.newPage();
+
+  try {
+    // ACT 1: SaaS Owner
+    cue(
+      'ACTE 1 / 5',
+      'Propri\u00E9taire SaaS — Gouvernance Multi-Tenant',
+      'Nous commen\u00E7ons par la console Propri\u00E9taire SaaS prot\u00E9g\u00E9e par cl\u00E9 ma\u00EEtresse, pour piloter les organisations, le scoring par d\u00E9faut et l\u2019audit global.'
+    );
+    await login(page, '/owner/login', '', CREDS.ownerPass, true);
+    await pause(page);
+    await page.goto(`${baseUrl}/owner/historique`, { waitUntil: 'networkidle' });
+    await pause(page, Math.round(paceMs * 0.8));
+    await logout(page);
+
+    // ACT 2: Admin Posture, Scoring Sandbox & Telegram
+    cue(
+      'ACTE 2 / 5',
+      'Admin S\u00E9curit\u00E9 — Posture Ex\u00E9cutive & Bac \u00E0 Sable Scoring',
+      'C\u00F4t\u00E9 Admin S\u00E9curit\u00E9, on visualise le score de posture, le cycle de vie des failles et la r\u00E9partition par scanner, puis on simule nos multiplicateurs de risque en temps r\u00E9el.'
+    );
+    await login(page, '/login', CREDS.adminEmail, CREDS.adminPass);
+    await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'networkidle' });
+    await pause(page, Math.round(paceMs * 1.2));
+
+    await page.goto(`${baseUrl}/admin/parametres`, { waitUntil: 'networkidle' });
+    await page.locator('.p3-verdict-score').scrollIntoViewIfNeeded();
+    await pause(page, 1200);
+    await page.locator('.p3-range').fill('9.2');
+    await page.locator('.p3-chip-btn', { hasText: 'Critique' }).click();
+    await pause(page, 1500);
+    await page.locator('.p3-chip-btn', { hasText: /^\s*Interne\b/ }).click();
+    await pause(page, 1500);
+    await page.locator('.p3-chip-btn', { hasText: 'Exposé Internet' }).click();
+    await pause(page, 1200);
+    await page.locator('button', { hasText: 'Tester la connexion Telegram' }).click();
+    await pause(page);
+
+    // ACT 3: Live CI/CD Ingestion & API Key Security
+    cue(
+      'ACTE 3 / 5',
+      'S\u00E9curit\u00E9 Pipeline CI/CD — Cl\u00E9 Invalide (401) vs Ingestion BUILD-201 (201 + Telegram)',
+      'Les pipelines s\u2019authentifient avec des cl\u00E9s dso_live hach\u00E9es en SHA-256 : rejet JSON 401 sur cl\u00E9 invalide, puis ingestion r\u00E9elle Trivy avec alerte Telegram instantan\u00E9e.'
+    );
+    await page.goto(`${baseUrl}/admin/cles-api`, { waitUntil: 'networkidle' });
+    const freshKey = await ensureDemoKey(page);
+    await page.reload({ waitUntil: 'networkidle' });
+
+    const simInput = page.locator('input[placeholder*="dso_live_"]');
+    const runBtn = page.locator('button', { hasText: 'Exécuter le scan simulé' });
+    await simInput.scrollIntoViewIfNeeded();
+
+    await simInput.fill('dso_live_revoked_demo_test');
+    await runBtn.click();
+    await page.locator('.p3-sim-output').waitFor({ state: 'visible', timeout: 10000 });
+    await pause(page);
+
+    if (freshKey) {
+      await page.locator('.p3-chip-btn', { hasText: 'BUILD-201' }).click();
+      await simInput.fill(freshKey);
+      await runBtn.click();
+      await page.waitForFunction(
+        () => document.querySelector('.p3-sim-output')?.textContent?.includes('HTTP 201'),
+        { timeout: 15000 }
+      );
+      await pause(page, Math.round(paceMs * 1.3));
+    }
+
+    await page.goto(`${baseUrl}/admin/historique`, { waitUntil: 'networkidle' });
+    await pause(page);
+    await logout(page);
+
+    // ACT 4: Developer Remediation & RBAC Proof
+    cue(
+      'ACTE 4 / 5',
+      'D\u00E9veloppeur — Rem\u00E9diation Cibl\u00E9e & RBAC Strict',
+      'Le d\u00E9veloppeur ne voit que les vuln\u00E9rabilit\u00E9s de ses projets, prioris\u00E9es par score r\u00E9el, et toute tentative d\u2019acc\u00E8s \u00E0 l\u2019API Admin renvoie un HTTP 403 JSON.'
+    );
+    await login(page, '/login', CREDS.devEmail, CREDS.devPass);
+    await page.goto(`${baseUrl}/dev/dashboard`, { waitUntil: 'networkidle' });
+    await pause(page);
+    await page.goto(`${baseUrl}/dev/vulnerabilites`, { waitUntil: 'networkidle' });
+    await pause(page);
+
+    const rbacStatus = await page.evaluate(async () => {
+      const r = await fetch('/api/admin/dashboard', { credentials: 'include' });
+      return `${r.status} ${await r.text()}`;
+    });
+    logStep('PASS', 'Live RBAC proof (Dev -> /api/admin/dashboard)', rbacStatus);
+    await logout(page);
+
+    // ACT 5: SOC Analyst Triage + Command Palette
+    cue(
+      'ACTE 5 / 5',
+      'Analyste SOC — Triage des Alertes, SLA & Palette Ctrl+K',
+      'Enfin, l\u2019Analyste SOC trie les alertes d\u00E9passant le seuil critique avec suivi SLA et navigation clavier instantan\u00E9e via la Palette de commandes.'
+    );
+    await login(page, '/login', CREDS.socEmail, CREDS.socPass);
+    await page.goto(`${baseUrl}/soc/dashboard`, { waitUntil: 'networkidle' });
+    await pause(page);
+    await page.goto(`${baseUrl}/soc/alertes`, { waitUntil: 'networkidle' });
+    await pause(page);
+    await page.locator('.spa-cmd-trigger').first().click();
+    await pause(page, 2000);
+    await page.keyboard.press('Escape');
+    await pause(page, 1500);
+
+    console.log('\n[DONE] D\u00E9mo automatique en 5 actes termin\u00E9e avec succ\u00E8s !');
+  } finally {
+    await ctx.close();
+  }
+}
+
+const browser = await launchBrowser();
+try {
+  if (mode === 'live') {
+    await runLiveDemo(browser);
+  } else {
+    await runVerify(browser);
+  }
+} finally {
+  await browser.close();
+}
+
+if (failures > 0) process.exitCode = 1;

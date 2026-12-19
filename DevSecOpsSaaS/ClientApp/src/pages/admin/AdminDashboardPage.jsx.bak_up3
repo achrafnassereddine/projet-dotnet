@@ -1,0 +1,199 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Bell,
+  Clock,
+  Download,
+  Folder,
+  Globe,
+  Key,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import { adminApi, formatDateTime } from '../../api/appApi';
+
+export default function AdminDashboardPage() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .dashboard()
+      .then((d) => { if (active) setData(d); })
+      .catch((err) => { if (active) setError(err?.message || 'Erreur chargement dashboard.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  if (loading) return <p className="spa-muted">Calcul des indicateurs de securite...</p>;
+  if (error) return <div className="spa-alert spa-alert-error"><AlertTriangle size={16} /><span>{error}</span></div>;
+  if (!data) return null;
+
+  const outils = Object.entries(data.repartitionParOutil || {});
+  const totalOutils = outils.reduce((acc, [, n]) => acc + n, 0) || 1;
+  const postureTone =
+    data.scorePostureSecurite >= 75 ? 'good' : data.scorePostureSecurite >= 45 ? 'warn' : 'danger';
+
+  return (
+    <div className="spa-stack">
+      <div className="spa-toolbar">
+        <div className="spa-muted">Vue executive de posture securite, risque pondere et audit</div>
+        <a href={adminApi.dashboardCsvUrl} className="spa-btn spa-btn-primary">
+          <Download size={15} /><span>Exporter Vulnerabilites (CSV)</span>
+        </a>
+      </div>
+
+      <div className="spa-kpi-grid">
+        <div className="spa-kpi">
+          <div className="spa-kpi-label"><ShieldCheck size={14} /> Score Posture</div>
+          <div className={`spa-kpi-value spa-tone-${postureTone}`}>{data.scorePostureSecurite}/100</div>
+          <div className="spa-bar"><div className={`spa-bar-fill spa-fill-${postureTone}`} style={{ width: `${data.scorePostureSecurite}%` }} /></div>
+        </div>
+        <div className="spa-kpi">
+          <div className="spa-kpi-label"><ShieldAlert size={14} /> Critiques Internet</div>
+          <div className={`spa-kpi-value ${data.nbCritiquesExposeesInternet > 0 ? 'spa-tone-danger' : 'spa-tone-good'}`}>
+            {data.nbCritiquesExposeesInternet}
+          </div>
+          <div className="spa-muted">{data.nbVulnerabilitesOuvertes} ouvertes · {data.nbVulnerabilitesEnCours} en cours</div>
+        </div>
+        <div className="spa-kpi">
+          <div className="spa-kpi-label"><Clock size={14} /> MTTR moyen</div>
+          <div className="spa-kpi-value">{data.mttrHeures != null ? `${data.mttrHeures} h` : '—'}</div>
+          <div className="spa-muted">{data.nbVulnerabilitesCorrigees} corrigees · {data.nbAnalysesTotal} scans</div>
+        </div>
+        <div className="spa-kpi">
+          <div className="spa-kpi-label"><Bell size={14} /> Alertes nouvelles</div>
+          <div className="spa-kpi-value">{data.nbAlertesNouvelles}</div>
+          <div className="spa-muted">
+            <Folder size={12} /> {data.nbProjets} projets · <Key size={12} /> {data.nbClesActives} cles · <Users size={12} /> {data.nbUtilisateursActifs} actifs
+          </div>
+        </div>
+      </div>
+
+      <div className="spa-grid-2">
+        <section className="spa-panel">
+          <div className="spa-panel-head"><h2>Scoring Brut vs Pondere</h2></div>
+          <div className="spa-metric-list">
+            {[
+              ['Moyenne CVSS Brut (actives)', data.moyenneScoreBrut, 10],
+              ['Moyenne Score Reel (actives)', data.moyenneScoreReel, 40],
+              ['Score Reel — Expose Internet', data.moyenneScoreReelInternet, 40],
+              ['Score Reel — Interne', data.moyenneScoreReelInterne, 40],
+            ].map(([label, val, max]) => (
+              <div key={label} className="spa-metric-row">
+                <div className="spa-metric-top">
+                  <span>{label}</span>
+                  <strong className="spa-mono">{Number(val || 0).toFixed(2)}</strong>
+                </div>
+                <div className="spa-bar">
+                  <div className="spa-bar-fill spa-fill-blue" style={{ width: `${Math.min(100, (Number(val || 0) / max) * 100)}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="spa-panel">
+          <div className="spa-panel-head"><h2>Repartition par scanner</h2></div>
+          {outils.length === 0 ? (
+            <p className="spa-muted">Aucune vulnerabilite ingeree pour le moment.</p>
+          ) : (
+            <div className="spa-metric-list">
+              {outils.map(([outil, count]) => (
+                <div key={outil} className="spa-metric-row">
+                  <div className="spa-metric-top">
+                    <span>{outil}</span>
+                    <strong className="spa-mono">{count}</strong>
+                  </div>
+                  <div className="spa-bar">
+                    <div className="spa-bar-fill spa-fill-blue" style={{ width: `${Math.round((count / totalOutils) * 100)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <section className="spa-panel">
+        <div className="spa-panel-head">
+          <h2>Top 5 projets a risque</h2>
+          <Link to="/admin/projets" className="spa-link">Gerer les projets →</Link>
+        </div>
+        <div className="spa-table-wrap">
+          <table className="spa-table">
+            <thead>
+              <tr>
+                <th>Projet</th>
+                <th>Exposition</th>
+                <th>Ouvertes / En cours</th>
+                <th>Score Reel Max</th>
+                <th>Dernier scan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.topProjetsRisques || []).length === 0 ? (
+                <tr><td colSpan={5} className="spa-muted">Aucun projet enregistre.</td></tr>
+              ) : (
+                data.topProjetsRisques.map((p) => (
+                  <tr key={p.projetId}>
+                    <td><strong>{p.nom}</strong></td>
+                    <td>
+                      {p.exposeInternet ? (
+                        <span className="spa-badge spa-badge-red"><Globe size={12} /> Internet</span>
+                      ) : (
+                        <span className="spa-badge spa-badge-slate">Interne</span>
+                      )}
+                    </td>
+                    <td className="spa-mono">{p.nbOuvertes}</td>
+                    <td className="spa-mono"><strong>{Number(p.scoreReelMax).toFixed(2)}</strong></td>
+                    <td className="spa-mono">{formatDateTime(p.dernierScan)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="spa-panel">
+        <div className="spa-panel-head">
+          <h2>Derniers evenements d'audit</h2>
+          <Link to="/admin/historique" className="spa-link">Voir tout l'historique →</Link>
+        </div>
+        <div className="spa-table-wrap">
+          <table className="spa-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Categorie</th>
+                <th>Action</th>
+                <th>Acteur</th>
+                <th>Cible</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.derniersEvenements || []).length === 0 ? (
+                <tr><td colSpan={5} className="spa-muted">Aucun evenement.</td></tr>
+              ) : (
+                data.derniersEvenements.map((e) => (
+                  <tr key={e.journalAuditId}>
+                    <td className="spa-mono">{formatDateTime(e.dateAction)}</td>
+                    <td><span className="spa-badge spa-badge-blue">{e.categorie}</span></td>
+                    <td className="spa-mono">{e.action}</td>
+                    <td>{e.acteurNom}</td>
+                    <td>{e.cible}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

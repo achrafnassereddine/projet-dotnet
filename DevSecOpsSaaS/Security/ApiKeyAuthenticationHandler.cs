@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using DevSecOpsSaaS.Data;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -16,6 +17,7 @@ public class ApiKeyAuthenticationOptions : AuthenticationSchemeOptions
 
 public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthenticationOptions>
 {
+    private const string FailureReasonItemKey = "__ApiKeyAuthFailure";
     private readonly DevSecOpsContext _dbContext;
 
     public ApiKeyAuthenticationHandler(
@@ -28,24 +30,30 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         _dbContext = dbContext;
     }
 
+    private AuthenticateResult FailWithReason(string message)
+    {
+        Context.Items[FailureReasonItemKey] = message;
+        return AuthenticateResult.Fail(message);
+    }
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue("Authorization", out var authHeaderValues))
         {
-            return AuthenticateResult.Fail("En-tete Authorization manquant.");
+            return FailWithReason("En-t\u00EAte Authorization manquant.");
         }
 
         string? headerValue = authHeaderValues.FirstOrDefault();
         if (string.IsNullOrWhiteSpace(headerValue)
             || !headerValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
         {
-            return AuthenticateResult.Fail("Format Authorization attendu : Bearer <cle_api>.");
+            return FailWithReason("Format Authorization attendu : Bearer <cle_api>.");
         }
 
         string rawApiKey = headerValue["Bearer ".Length..].Trim();
         if (string.IsNullOrWhiteSpace(rawApiKey))
         {
-            return AuthenticateResult.Fail("Cle API vide.");
+            return FailWithReason("Cl\u00E9 API vide.");
         }
 
         string hashCle = CalculerSha256Hex(rawApiKey);
@@ -65,7 +73,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
 
         if (cleInfo is null)
         {
-            return AuthenticateResult.Fail("Cle API invalide ou revoquee.");
+            return FailWithReason("Cl\u00E9 API invalide ou r\u00E9voqu\u00E9e.");
         }
 
         var claims = new List<Claim>
@@ -81,6 +89,30 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
         var ticket = new AuthenticationTicket(principal, ApiKeyAuthenticationOptions.SchemeName);
 
         return AuthenticateResult.Success(ticket);
+    }
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        string reason = Context.Items.TryGetValue(FailureReasonItemKey, out var value)
+            && value is string msg
+            && !string.IsNullOrWhiteSpace(msg)
+            ? msg
+            : "Cl\u00E9 API pipeline manquante, invalide ou r\u00E9voqu\u00E9e.";
+
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        Response.ContentType = "application/json; charset=utf-8";
+        Response.Headers.WWWAuthenticate = "Bearer realm=\"DevSecOpsSaaS CI/CD\"";
+        await Response.WriteAsJsonAsync(new { message = reason });
+    }
+
+    protected override async Task HandleForbiddenAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        Response.ContentType = "application/json; charset=utf-8";
+        await Response.WriteAsJsonAsync(new
+        {
+            message = "Acc\u00E8s refus\u00E9 : cette cl\u00E9 API n\u2019est pas autoris\u00E9e pour cette ressource."
+        });
     }
 
     public static string CalculerSha256Hex(string valeur)

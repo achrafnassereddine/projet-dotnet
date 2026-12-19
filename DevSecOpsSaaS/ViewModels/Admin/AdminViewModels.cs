@@ -10,7 +10,53 @@ public class AdminDashboardViewModel
     public int NbProjets { get; set; }
     public int NbClesActives { get; set; }
     public int NbVulnerabilitesOuvertes { get; set; }
+    public int NbVulnerabilitesEnCours { get; set; }
+    public int NbVulnerabilitesCorrigees { get; set; }
     public int NbAlertesNouvelles { get; set; }
+
+    // Executive KPIs
+    public int ScorePostureSecurite { get; set; }
+    public double? MttrHeures { get; set; }
+    public int NbCritiquesExposeesInternet { get; set; }
+    public int NbAnalysesTotal { get; set; }
+
+    // Chart.js Data
+    public decimal MoyenneScoreBrut { get; set; }
+    public decimal MoyenneScoreReel { get; set; }
+    public decimal MoyenneScoreReelInternet { get; set; }
+    public decimal MoyenneScoreReelInterne { get; set; }
+
+    public Dictionary<string, int> RepartitionParOutil { get; set; } = new();
+    public List<TopProjetRisqueItem> TopProjetsRisques { get; set; } = new();
+    public List<AuditLogItemViewModel> DerniersEvenements { get; set; } = new();
+}
+
+public class TopProjetRisqueItem
+{
+    public int ProjetId { get; set; }
+    public string Nom { get; set; } = string.Empty;
+    public bool ExposeInternet { get; set; }
+    public int NbOuvertes { get; set; }
+    public decimal ScoreReelMax { get; set; }
+    public DateTime? DernierScan { get; set; }
+}
+
+public class AuditLogItemViewModel
+{
+    public int JournalAuditId { get; set; }
+    public string ActeurNom { get; set; } = string.Empty;
+    public string Categorie { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string Cible { get; set; } = string.Empty;
+    public string? Details { get; set; }
+    public DateTime DateAction { get; set; }
+}
+
+public class HistoriqueAuditViewModel
+{
+    public string? CategorieFiltre { get; set; }
+    public string? RechercheFiltre { get; set; }
+    public List<AuditLogItemViewModel> Evenements { get; set; } = new();
 }
 
 public class UtilisateurItemViewModel

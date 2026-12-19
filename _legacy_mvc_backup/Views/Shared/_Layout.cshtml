@@ -1,0 +1,117 @@
+@inject DevSecOpsSaaS.Services.ContexteOrganisation ContexteOrg
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - DevSecOpsSaaS</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    @if (ContexteOrg.EstAuthentifieHumain)
+    {
+        <div class="console-shell">
+            <aside class="console-rail">
+                <div>
+                    <div class="console-brand">
+                        <span class="console-brand-dot" aria-hidden="true"></span>
+                        <a class="console-brand-name" asp-area="" asp-controller="Home" asp-action="Index">DevSecOpsSaaS</a>
+                    </div>
+
+                    @if (ContexteOrg.EstAdmin)
+                    {
+                        <div class="rail-group-title">Administration</div>
+                        <ul class="rail-menu">
+                            <li><a class="rail-item @(currentController == "Dashboard" ? "is-active" : "")" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">Cockpit KPI</a></li>
+                            <li><a class="rail-item @(currentController == "Historique" ? "is-active" : "")" asp-area="Admin" asp-controller="Historique" asp-action="Index">Journal d'Audit</a></li>
+                            <li><a class="rail-item @(currentController == "Utilisateurs" ? "is-active" : "")" asp-area="Admin" asp-controller="Utilisateurs" asp-action="Index">Utilisateurs</a></li>
+                            <li><a class="rail-item @(currentController == "Projets" ? "is-active" : "")" asp-area="Admin" asp-controller="Projets" asp-action="Index">Projets</a></li>
+                            <li><a class="rail-item @(currentController == "ClesApi" ? "is-active" : "")" asp-area="Admin" asp-controller="ClesApi" asp-action="Index">Cles Pipeline</a></li>
+                            <li><a class="rail-item @(currentController == "Parametres" ? "is-active" : "")" asp-area="Admin" asp-controller="Parametres" asp-action="Index">Scoring et Alertes</a></li>
+                        </ul>
+                    }
+                    else if (ContexteOrg.EstDeveloppeur)
+                    {
+                        <div class="rail-group-title">Ingenierie</div>
+                        <ul class="rail-menu">
+                            <li><a class="rail-item @(currentController == "Dashboard" ? "is-active" : "")" asp-area="Dev" asp-controller="Dashboard" asp-action="Index">Vue d'ensemble</a></li>
+                            <li><a class="rail-item @(currentController == "Projets" ? "is-active" : "")" asp-area="Dev" asp-controller="Projets" asp-action="Index">Projets affectes</a></li>
+                            <li><a class="rail-item @(currentController == "Vulnerabilites" ? "is-active" : "")" asp-area="Dev" asp-controller="Vulnerabilites" asp-action="Index">Vulnerabilites</a></li>
+                        </ul>
+                    }
+                    else if (ContexteOrg.EstAnalysteSoc)
+                    {
+                        <div class="rail-group-title">Operations SOC</div>
+                        <ul class="rail-menu">
+                            <li><a class="rail-item @(currentController == "Dashboard" ? "is-active" : "")" asp-area="Soc" asp-controller="Dashboard" asp-action="Index">Vue d'ensemble</a></li>
+                            <li><a class="rail-item @(currentController == "Alertes" ? "is-active" : "")" asp-area="Soc" asp-controller="Alertes" asp-action="Index">Alertes</a></li>
+                        </ul>
+                    }
+
+                    <div class="rail-group-title">Outils &amp; Compte</div>
+                    <ul class="rail-menu">
+                        <li><a class="rail-item" href="/swagger" target="_blank">API Swagger</a></li>
+                        <li><a class="rail-item @(currentController == "Profil" && currentAction == "Index" ? "is-active" : "")" asp-area="" asp-controller="Profil" asp-action="Index">Profil</a></li>
+                        <li><a class="rail-item @(currentController == "Profil" && currentAction == "ChangerMotDePasse" ? "is-active" : "")" asp-area="" asp-controller="Profil" asp-action="ChangerMotDePasse">Mot de passe</a></li>
+                    </ul>
+                </div>
+
+                <div class="rail-tenant-meta">
+                    <strong>Organisation #@ContexteOrg.OrganisationId</strong>
+                    <span>Role : @ContexteOrg.Role</span>
+                </div>
+            </aside>
+
+            <div class="console-workspace">
+                <header class="console-header">
+                    <div class="console-crumb">
+                        <span>DevSecOpsSaaS</span>
+                        <span>/</span>
+                        <span class="current">@ViewData["Title"]</span>
+                    </div>
+
+                    <div class="console-header-actions">
+                        <form asp-area="" asp-controller="Compte" asp-action="Deconnexion" method="post" class="m-0">
+                            <button type="submit" class="btn-ghost-enterprise">Deconnexion</button>
+                        </form>
+                    </div>
+                </header>
+
+                <main class="console-body" role="main">
+                    @RenderBody()
+                </main>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="auth-shell">
+            <header class="auth-header">
+                <a class="d-flex align-items-center gap-2" asp-area="" asp-controller="Home" asp-action="Index">
+                    <span class="console-brand-dot" aria-hidden="true"></span>
+                    <span class="console-brand-name">DevSecOpsSaaS</span>
+                </a>
+                <div class="d-flex align-items-center gap-2">
+                    <a class="btn-ghost-enterprise" href="/swagger" target="_blank">API Swagger</a>
+                    <a class="btn-ghost-enterprise" asp-area="" asp-controller="SaasOwner" asp-action="Index">Portail Owner</a>
+                    <a class="btn-primary-enterprise" asp-area="" asp-controller="Compte" asp-action="Connexion">Connexion</a>
+                </div>
+            </header>
+
+            <main class="auth-main" role="main">
+                @RenderBody()
+            </main>
+        </div>
+    }
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

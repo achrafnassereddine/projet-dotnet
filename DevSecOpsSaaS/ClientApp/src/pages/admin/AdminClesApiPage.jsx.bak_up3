@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Key, Plus, Trash2 } from 'lucide-react';
+import { adminApi, formatDateTime } from '../../api/appApi';
+
+export default function AdminClesApiPage() {
+  const [cles, setCles] = useState([]);
+  const [projets, setProjets] = useState([]);
+  const [nom, setNom] = useState('');
+  const [projetId, setProjetId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [generatedKey, setGeneratedKey] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await adminApi.clesApi();
+      setCles(res.cles || []);
+      setProjets(res.projets || []);
+      setProjetId((prev) => prev || (res.projets?.[0]?.id ? String(res.projets[0].id) : ''));
+    } catch (err) {
+      setError(err?.message || 'Erreur chargement cles API.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function handleCreate(e) {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setGeneratedKey('');
+    setCreating(true);
+    try {
+      const res = await adminApi.createCleApi({ nom, projetId: Number(projetId) });
+      setGeneratedKey(res.cleEnClair || '');
+      setSuccess(res.message || 'Cle generee.');
+      setNom('');
+      await load();
+    } catch (err) {
+      setError(err?.message || 'Creation impossible.');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleRevoke(cle) {
+    if (!window.confirm(`Revoquer la cle "${cle.nom}" ? Les pipelines l'utilisant recevront 401.`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      const res = await adminApi.revokeCleApi(cle.clePipelineId);
+      setSuccess(res.message || 'Cle revoquee.');
+      await load();
+    } catch (err) {
+      setError(err?.message || 'Revocation impossible.');
+    }
+  }
+
+  async function copyKey() {
+    await navigator.clipboard.writeText(generatedKey);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <div className="spa-stack">
+      {error && <div className="spa-alert spa-alert-error"><AlertTriangle size={16} /><span>{error}</span></div>}
+      {success && <div className="spa-alert spa-alert-success"><CheckCircle2 size={16} /><span>{success}</span></div>}
+
+      {generatedKey && (
+        <div className="spa-secret-box">
+          <div>
+            <strong>Cle en clair (affichee une seule fois) :</strong>
+            <code className="spa-mono">{generatedKey}</code>
+          </div>
+          <button type="button" className="spa-btn spa-btn-primary spa-btn-sm" onClick={copyKey}>
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copied ? 'Copiee' : 'Copier'}</span>
+          </button>
+        </div>
+      )}
+
+      <section className="spa-panel">
+        <div className="spa-panel-head"><h2><Key size={16} /> Generer une cle pipeline CI/CD</h2></div>
+        <form onSubmit={handleCreate} className="spa-inline-form">
+          <input
+            className="spa-input"
+            placeholder="Nom de la cle (ex: GitHub Actions Main)"
+            value={nom}
+            onChange={(e) => setNom(e.target.value)}
+            required
+          />
+          <select className="spa-input" value={projetId} onChange={(e) => setProjetId(e.target.value)} required>
+            <option value="">-- Projet cible --</option>
+            {projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+          </select>
+          <button type="submit" className="spa-btn spa-btn-primary" disabled={creating || !projetId}>
+            <Plus size={15} /><span>{creating ? 'Generation...' : 'Generer'}</span>
+          </button>
+        </form>
+      </section>
+
+      <section className="spa-panel">
+        <div className="spa-table-wrap">
+          <table className="spa-table">
+            <thead>
+              <tr>
+                <th>Nom</th>
+                <th>Prefixe</th>
+                <th>Projet</th>
+                <th>Statut</th>
+                <th>Creation</th>
+                <th>Derniere utilisation</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={7} className="spa-muted">Chargement...</td></tr>
+              ) : cles.length === 0 ? (
+                <tr><td colSpan={7} className="spa-muted">Aucune cle generee.</td></tr>
+              ) : (
+                cles.map((c) => (
+                  <tr key={c.clePipelineId}>
+                    <td><strong>{c.nom}</strong></td>
+                    <td className="spa-mono">{c.prefixe}...</td>
+                    <td>{c.projetNom}</td>
+                    <td>
+                      {c.estRevoquee ? (
+                        <span className="spa-badge spa-badge-red">Revoquee</span>
+                      ) : (
+                        <span className="spa-badge spa-badge-green">Active</span>
+                      )}
+                    </td>
+                    <td className="spa-mono">{formatDateTime(c.dateCreation)}</td>
+                    <td className="spa-mono">{formatDateTime(c.derniereUtilisation)}</td>
+                    <td>
+                      {!c.estRevoquee && (
+                        <button type="button" className="spa-btn spa-btn-danger spa-btn-sm" onClick={() => handleRevoke(c)}>
+                          <Trash2 size={13} /><span>Revoquer</span>
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

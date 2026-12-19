@@ -1,0 +1,163 @@
+﻿@model DevSecOpsSaaS.Controllers.SaasOwnerController.SaasOwnerDashboardViewModel
+@{
+    ViewData["Title"] = "SaaS Owner â€” Provisionnement des Organisations";
+}
+
+<div class="landing-page" style="padding-top: 32px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center page-heading gap-2">
+        <div>
+            <h1>Provisionnement des organisations</h1>
+            <p>Creez des environnements clients isoles, suivez l'activite globale et delivrez les liens d'activation Admin.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-action="Historique" class="btn-ghost-enterprise">Journal d'Audit Global</a>
+            <form asp-action="DeconnexionOwner" method="post" class="m-0">
+                <button type="submit" class="btn-ghost-enterprise">Fermer la session Owner</button>
+            </form>
+        </div>
+    </div>
+
+    @if (TempData["LienActivationTenant"] is string lien)
+    {
+        <div class="alert-enterprise-success">
+            <div class="fw-semibold mb-1">@TempData["Succes"]</div>
+            <div class="small text-dim mb-1">Lien d'activation Admin (usage unique, valable 7 jours) :</div>
+            <code class="text-white user-select-all d-block">@lien</code>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-lg-3">
+            <div class="surface-card">
+                <div class="surface-card-body">
+                    <div class="meta-item-label">Organisations</div>
+                    <div class="fs-4 fw-semibold">@Model.TotalOrganisations</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="surface-card">
+                <div class="surface-card-body">
+                    <div class="meta-item-label">Utilisateurs &amp; Projets</div>
+                    <div class="fs-4 fw-semibold">@Model.TotalUtilisateurs <span class="fs-6 fw-normal text-dim">users</span> &middot; @Model.TotalProjets <span class="fs-6 fw-normal text-dim">projets</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="surface-card">
+                <div class="surface-card-body">
+                    <div class="meta-item-label">Scans CI/CD (24h)</div>
+                    <div class="fs-4 fw-semibold">@Model.TotalAnalyses24h</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="surface-card">
+                <div class="surface-card-body">
+                    <div class="meta-item-label">Invitations Admin en attente</div>
+                    <div class="fs-4 fw-semibold">@Model.TotalInvitationsEnAttente</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    <h2 class="surface-card-title">Accorder l'acces a une organisation</h2>
+                </div>
+                <div class="surface-card-body">
+                    <form asp-action="ProvisionnerOrganisation" method="post">
+                        @if (!ViewData.ModelState.IsValid && ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+                        {
+                            <div asp-validation-summary="ModelOnly" class="alert-enterprise-danger"></div>
+                        }
+
+                        <div class="mb-3">
+                            <label asp-for="NouveauTenant.NomOrganisation" class="form-label"></label>
+                            <input asp-for="NouveauTenant.NomOrganisation" class="form-control" placeholder="Ex. Banque Atlantique Tech" />
+                            <span asp-validation-for="NouveauTenant.NomOrganisation" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-4">
+                            <label asp-for="NouveauTenant.EmailAdmin" class="form-label"></label>
+                            <input asp-for="NouveauTenant.EmailAdmin" class="form-control" placeholder="rssi@client.ma" />
+                            <span asp-validation-for="NouveauTenant.EmailAdmin" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-4">
+                            <label asp-for="NouveauTenant.TelegramBotToken" class="form-label"></label>
+                            <input asp-for="NouveauTenant.TelegramBotToken" class="form-control" placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz" />
+                            <span asp-validation-for="NouveauTenant.TelegramBotToken" class="text-danger small"></span>
+                        </div>
+
+                        <button type="submit" class="btn-primary-enterprise w-100">Creer et generer l'acces Admin</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="surface-card">
+                <div class="surface-card-header">
+                    <h2 class="surface-card-title">Organisations provisionnees (@Model.Organisations.Count)</h2>
+                </div>
+                <div class="surface-card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Organisation</th>
+                                    <th>Creation</th>
+                                    <th>Membres</th>
+                                    <th>Projets</th>
+                                    <th>Cles</th>
+                                    <th>Failles</th>
+                                    <th>Scoring</th>
+                                    <th>Admin</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var org in Model.Organisations)
+                                {
+                                    <tr>
+                                        <td>#@org.OrganisationId</td>
+                                        <td class="fw-medium">@org.Nom</td>
+                                        <td class="text-dim small">@org.DateCreation.ToString("dd/MM/yyyy")</td>
+                                        <td>@org.NbUtilisateurs</td>
+                                        <td>@org.NbProjets</td>
+                                        <td>@org.NbClesActives</td>
+                                        <td>@org.NbVulnerabilitesOuvertes</td>
+                                        <td class="small text-dim">
+                                            <div>Seuil @org.SeuilAlerte.ToString("0.0")</div>
+                                            <div class="text-subtle">Telegram : @(org.TelegramConfigure ? "Oui" : "Non")</div>
+                                        </td>
+                                        <td class="small">
+                                            @if (!string.IsNullOrEmpty(org.InvitationAdminEnAttente))
+                                            {
+                                                <a asp-controller="Compte" asp-action="AccepterInvitation" asp-route-jeton="@org.InvitationAdminEnAttente" class="text-dim">
+                                                    Lien en attente
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-subtle">Active</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+

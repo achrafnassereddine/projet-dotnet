@@ -1,0 +1,88 @@
+@model DevSecOpsSaaS.ViewModels.Admin.HistoriqueAuditViewModel
+@{
+    ViewData["Title"] = "Journal d'Audit";
+    var categories = new[] { "", "AUTHENTIFICATION", "CI_CD", "VULNERABILITE", "ALERTE_SOC", "ADMIN_SECURITE" };
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center page-heading gap-3">
+    <div>
+        <h1>Journal d'Audit &amp; Tracabilite</h1>
+        <p>Historique horodate des connexions, analyses CI/CD, cycles de vulnerabilites, decisions SOC et actions d'administration.</p>
+    </div>
+    <a class="btn-ghost-enterprise" asp-action="ExporterCsv">Exporter l'audit (CSV)</a>
+</div>
+
+<div class="surface-card mb-4">
+    <div class="surface-card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Categorie</label>
+                <select name="categorie" class="form-select">
+                    <option value="">Toutes les categories</option>
+                    @foreach (var cat in categories.Where(c => !string.IsNullOrEmpty(c)))
+                    {
+                        <option value="@cat" selected="@(Model.CategorieFiltre == cat)">@cat</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label">Recherche (acteur, CVE, projet, action)</label>
+                <input type="text" name="recherche" value="@Model.RechercheFiltre" class="form-control" placeholder="Ex. CVE-2024, Trivy, Cle..." />
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn-primary-enterprise w-100">Filtrer</button>
+                <a asp-action="Index" class="btn-ghost-enterprise">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="surface-card">
+    <div class="surface-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date (UTC)</th>
+                        <th>Categorie</th>
+                        <th>Action</th>
+                        <th>Acteur</th>
+                        <th>Cible &amp; Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Evenements.Any())
+                    {
+                        <tr><td colspan="5" class="text-center text-subtle py-4">Aucun evenement trouve pour ces criteres.</td></tr>
+                    }
+                    @foreach (var e in Model.Evenements)
+                    {
+                        string badgeColor = e.Categorie switch
+                        {
+                            "AUTHENTIFICATION" => "bg-info text-dark",
+                            "CI_CD" => "bg-secondary",
+                            "VULNERABILITE" => "bg-warning text-dark",
+                            "ALERTE_SOC" => "bg-danger",
+                            "ADMIN_SECURITE" => "bg-primary",
+                            _ => "bg-secondary"
+                        };
+
+                        <tr>
+                            <td class="small text-dim text-nowrap">@e.DateAction.ToString("dd/MM/yyyy HH:mm:ss")</td>
+                            <td><span class="badge @badgeColor">@e.Categorie</span></td>
+                            <td class="fw-semibold small">@e.Action</td>
+                            <td class="small">@e.ActeurNom</td>
+                            <td>
+                                <div class="fw-medium small">@e.Cible</div>
+                                @if (!string.IsNullOrWhiteSpace(e.Details))
+                                {
+                                    <div class="text-subtle small">@e.Details</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

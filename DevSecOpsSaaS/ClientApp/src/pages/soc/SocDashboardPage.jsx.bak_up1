@@ -1,0 +1,137 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import { formatScore, socApi } from '../../api/devSoc';
+
+export default function SocDashboardPage() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async (signal) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await socApi.dashboard(signal);
+      setData(res);
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(err?.message || 'Erreur lors du chargement.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  const cards = [
+    {
+      label: 'Alertes nouvelles',
+      value: data?.nbAlertesNouvelles ?? 0,
+      to: '/soc/alertes?statutCode=Nouvelle',
+      icon: Bell,
+      tone: 'ds-tone-danger',
+    },
+    {
+      label: 'En cours d\'analyse',
+      value: data?.nbAlertesEnCours ?? 0,
+      to: '/soc/alertes?statutCode=EnCours',
+      icon: Clock,
+      tone: 'ds-tone-warn',
+    },
+    {
+      label: 'Resolues',
+      value: data?.nbAlertesResolues ?? 0,
+      to: '/soc/alertes?statutCode=Resolue',
+      icon: ShieldCheck,
+      tone: 'ds-tone-ok',
+    },
+    {
+      label: 'Faux positifs',
+      value: data?.nbFauxPositifs ?? 0,
+      to: '/soc/alertes?statutCode=FauxPositif',
+      icon: CheckCircle2,
+      tone: 'ds-tone-neutral',
+    },
+    {
+      label: 'Score max actif',
+      value: formatScore(data?.scoreMaxActif ?? 0),
+      to: '/soc/alertes',
+      icon: Activity,
+      tone: (data?.scoreMaxActif ?? 0) > 0 ? 'ds-tone-danger' : 'ds-tone-ok',
+    },
+  ];
+
+  return (
+    <div className="ds-page">
+      <div className="ds-header-row">
+        <div>
+          <h2 className="ds-section-title">Centre SOC — Vue d'ensemble</h2>
+          <p className="spa-muted">Suivi temps reel des alertes critiques declenchees par le scoring.</p>
+        </div>
+        <button
+          type="button"
+          className="spa-btn spa-btn-ghost"
+          onClick={() => load()}
+          disabled={loading}
+        >
+          <RefreshCw size={14} className={loading ? 'ds-spin' : ''} />
+          <span>Actualiser</span>
+        </button>
+      </div>
+
+      {error && (
+        <div className="spa-alert spa-alert-error">
+          <AlertTriangle size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="ds-kpi-grid ds-kpi-grid-5">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Link key={c.label} to={c.to} className={`ds-kpi-card ${c.tone}`}>
+              <div className="ds-kpi-head">
+                <span>{c.label}</span>
+                <Icon size={17} />
+              </div>
+              <div className="ds-kpi-value">{loading && !data ? '…' : c.value}</div>
+              <div className="ds-kpi-link">
+                <span>Examiner</span>
+                <ArrowRight size={13} />
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+
+      <div className="ds-panel">
+        <h3 className="ds-panel-title">Operations SOC</h3>
+        <div className="ds-actions-row">
+          <Link to="/soc/alertes?statutCode=Nouvelle" className="spa-btn spa-btn-primary ds-link-btn">
+            <ShieldAlert size={15} />
+            <span>Prendre en charge les nouvelles alertes</span>
+          </Link>
+          <Link to="/soc/alertes" className="spa-btn spa-btn-ghost ds-link-btn">
+            <Bell size={15} />
+            <span>Voir toutes les alertes</span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

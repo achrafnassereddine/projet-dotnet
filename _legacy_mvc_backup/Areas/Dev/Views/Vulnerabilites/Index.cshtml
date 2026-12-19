@@ -1,0 +1,199 @@
+@using DevSecOpsSaaS.Models.Enums
+@model DevSecOpsSaaS.ViewModels.Dev.DevVulnerabilitesListeViewModel
+@{
+    ViewData["Title"] = "Vulnerabilites";
+    string codeOuverte = StatutVulnerabiliteCode.Ouverte.ToString();
+    string codeCorrigee = StatutVulnerabiliteCode.Corrigee.ToString();
+}
+
+<div class="d-flex justify-content-between align-items-center page-heading">
+    <div>
+        <h1>Vulnerabilites &amp; Remediation</h1>
+        <p>Suivi des failles detectees par branche/commit, guides de correction et historique de cycle de vie.</p>
+    </div>
+    <a class="btn-ghost-enterprise" asp-area="Dev" asp-controller="Projets" asp-action="Index">Retour aux projets</a>
+</div>
+
+@if (TempData["Succes"] != null)
+{
+    <div class="alert-enterprise-success">@TempData["Succes"]</div>
+}
+
+@if (TempData["Erreur"] != null)
+{
+    <div class="alert-enterprise-danger">@TempData["Erreur"]</div>
+}
+
+<div class="surface-card mb-4">
+    <div class="surface-card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Projet</label>
+                <select name="projetId" class="form-select" asp-items="Model.ProjetsAffectes">
+                    <option value="">Tous les projets</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Statut</label>
+                <select name="statutId" class="form-select" asp-items="Model.StatutsDisponibles">
+                    <option value="">Tous les statuts</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn-primary-enterprise w-100">Filtrer</button>
+                <a class="btn-ghost-enterprise" asp-area="Dev" asp-controller="Vulnerabilites" asp-action="Index">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="surface-card">
+    <div class="surface-card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>CVE / Titre &amp; Contexte Git</th>
+                        <th>Projet</th>
+                        <th>Paquet / Emplacement</th>
+                        <th>Score (Brut / Reel)</th>
+                        <th>Statut</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Vulnerabilites.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-subtle py-4">Aucune vulnerabilite trouvee dans ce perimetre.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var v in Model.Vulnerabilites)
+                        {
+                            var badgeStatut = string.Equals(v.StatutCode, codeCorrigee, StringComparison.OrdinalIgnoreCase)
+                                ? "bg-success"
+                                : string.Equals(v.StatutCode, codeOuverte, StringComparison.OrdinalIgnoreCase)
+                                    ? "bg-danger"
+                                    : "bg-warning text-dark";
+
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="fw-semibold text-white">@(string.IsNullOrWhiteSpace(v.CveId) ? "N/A" : v.CveId)</span>
+                                        <span class="badge bg-secondary">@v.OutilDetection</span>
+                                    </div>
+                                    <div class="small text-dim mt-1">@v.Titre</div>
+                                    <div class="small text-subtle mt-1">
+                                        Branche : <code>@v.BrancheDetection</code> &middot; Commit :
+                                        @{
+                                            var shortSha = v.CommitShaDetection?.Length > 8 ? v.CommitShaDetection[..8] : v.CommitShaDetection;
+                                            string? commitHref = null;
+                                            if (!string.IsNullOrWhiteSpace(v.CommitShaDetection)
+                                                && Uri.TryCreate(v.DepotUrl, UriKind.Absolute, out var depotUri)
+                                                && (depotUri.Scheme == Uri.UriSchemeHttp || depotUri.Scheme == Uri.UriSchemeHttps))
+                                            {
+                                                var baseRepo = depotUri.AbsoluteUri.TrimEnd('/');
+                                                if (baseRepo.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    baseRepo = baseRepo[..^4];
+                                                }
+                                                var commitSegment = depotUri.Host.Contains("bitbucket", StringComparison.OrdinalIgnoreCase) ? "commits" : "commit";
+                                                commitHref = $"{baseRepo}/{commitSegment}/{Uri.EscapeDataString(v.CommitShaDetection.Trim())}";
+                                            }
+                                        }
+                                        @if (commitHref is not null)
+                                        {
+                                            <a href="@commitHref" target="_blank" rel="noopener noreferrer" title="Ouvrir le commit sur le dépôt"><code>@shortSha</code></a>
+                                        }
+                                        else
+                                        {
+                                            <code>@shortSha</code>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(v.Recommandation))
+                                    {
+                                        <div class="mt-2 p-2 rounded small" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line-hairline);">
+                                            <span class="text-dim">Fix :</span> <span class="text-white">@v.Recommandation</span>
+                                        </div>
+                                    }
+                                </td>
+                                <td>@v.ProjetNom</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(v.Package))
+                                    {
+                                        <div><code>@v.Package</code></div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(v.Fichier))
+                                    {
+                                        <div class="small text-subtle">@v.Fichier@(v.Ligne.HasValue ? $":{v.Ligne}" : "")</div>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="text-dim">@v.ScoreBrut.ToString("0.0")</span>
+                                    <span class="text-subtle mx-1">/</span>
+                                    <strong class="text-white">@v.ScoreReel.ToString("0.00")</strong>
+                                </td>
+                                <td><span class="badge @badgeStatut">@v.StatutLibelle</span></td>
+                                <td class="text-end">
+                                    <div class="d-flex flex-column align-items-end gap-2">
+                                        @if (string.Equals(v.StatutCode, codeOuverte, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <form asp-area="Dev" asp-controller="Vulnerabilites" asp-action="PasserEnCours" method="post" class="m-0">
+                                                <input type="hidden" name="vulnerabiliteId" value="@v.VulnerabiliteId" />
+                                                <input type="hidden" name="projetIdFiltre" value="@Model.ProjetIdFiltre" />
+                                                <input type="hidden" name="statutIdFiltre" value="@Model.StatutIdFiltre" />
+                                                <button type="submit" class="btn-primary-enterprise">Prendre en charge</button>
+                                            </form>
+                                        }
+                                        <button type="button" class="btn-ghost-enterprise" data-bs-toggle="modal" data-bs-target="#histModal_@v.VulnerabiliteId">
+                                            Historique (@v.Historique.Count)
+                                        </button>
+                                    </div>
+
+                                    <!-- Modal Historique Cycle de Vie -->
+                                    <div class="modal fade text-start" id="histModal_@v.VulnerabiliteId" tabindex="-1" aria-hidden="true">
+                                        <div class="modal-dialog modal-lg modal-dialog-centered">
+                                            <div class="modal-content bg-dark text-white border-secondary">
+                                                <div class="modal-header border-secondary">
+                                                    <h5 class="modal-title">Cycle de vie &middot; @v.CveId (@v.ProjetNom)</h5>
+                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    @if (v.Historique.Count == 0)
+                                                    {
+                                                        <p class="text-dim small mb-0">Detectee le @v.DatePremiereDetection.ToString("dd/MM/yyyy HH:mm") (aucun evenement supplementaire).</p>
+                                                    }
+                                                    else
+                                                    {
+                                                        <ul class="list-group list-group-flush">
+                                                            @foreach (var h in v.Historique)
+                                                            {
+                                                                <li class="list-group-item bg-transparent text-white border-secondary px-0">
+                                                                    <div class="d-flex justify-content-between small">
+                                                                        <strong class="text-warning">@h.Action</strong>
+                                                                        <span class="text-subtle">@h.DateAction.ToString("dd/MM/yyyy HH:mm:ss") UTC</span>
+                                                                    </div>
+                                                                    <div class="small text-dim">Par : @h.ActeurNom</div>
+                                                                    @if (!string.IsNullOrWhiteSpace(h.Details))
+                                                                    {
+                                                                        <div class="small text-subtle mt-1">@h.Details</div>
+                                                                    }
+                                                                </li>
+                                                            }
+                                                        </ul>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

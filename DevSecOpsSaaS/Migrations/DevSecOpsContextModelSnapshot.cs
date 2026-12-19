@@ -17,7 +17,7 @@ namespace DevSecOpsSaaS.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -194,6 +194,62 @@ namespace DevSecOpsSaaS.Migrations
                     b.HasIndex("RoleId");
 
                     b.ToTable("Invitation", (string)null);
+                });
+
+            modelBuilder.Entity("DevSecOpsSaaS.Models.JournalAudit", b =>
+                {
+                    b.Property<int>("JournalAuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("JournalAuditId"));
+
+                    b.Property<string>("ActeurNom")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Categorie")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Cible")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("DateAction")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ProjetId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UtilisateurId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("VulnerabiliteId")
+                        .HasColumnType("int");
+
+                    b.HasKey("JournalAuditId");
+
+                    b.HasIndex("OrganisationId");
+
+                    b.HasIndex("UtilisateurId");
+
+                    b.ToTable("JournalAudit", (string)null);
                 });
 
             modelBuilder.Entity("DevSecOpsSaaS.Models.NiveauCriticite", b =>
@@ -623,6 +679,23 @@ namespace DevSecOpsSaaS.Migrations
                     b.Navigation("Organisation");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("DevSecOpsSaaS.Models.JournalAudit", b =>
+                {
+                    b.HasOne("DevSecOpsSaaS.Models.Organisation", "Organisation")
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("DevSecOpsSaaS.Models.Utilisateur", "Utilisateur")
+                        .WithMany()
+                        .HasForeignKey("UtilisateurId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Organisation");
+
+                    b.Navigation("Utilisateur");
                 });
 
             modelBuilder.Entity("DevSecOpsSaaS.Models.ParametreScoring", b =>

@@ -1,0 +1,77 @@
+@model IEnumerable<DevSecOpsSaaS.ViewModels.Dev.DevProjetItemViewModel>
+@{
+    ViewData["Title"] = "Projets affectes";
+}
+
+<div class="app-page-header">
+    <div>
+        <h1 class="app-page-title">Projets affectes</h1>
+        <p class="app-page-subtitle">Perimetre des applications assignees a votre compte developpeur.</p>
+    </div>
+</div>
+
+<div class="app-table-card">
+    <table class="app-table">
+        <thead>
+            <tr>
+                <th>Projet</th>
+                <th>Depot</th>
+                <th>Criticite</th>
+                <th>Exposition</th>
+                <th>Ouvertes</th>
+                <th>En cours</th>
+                <th>Derniere analyse</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr>
+                    <td colspan="8" class="app-empty-cell">Aucun projet affecte a votre compte.</td>
+                </tr>
+            }
+            else
+            {
+                @foreach (var p in Model)
+                {
+                    var badgeClass = p.CriticiteLibelle.Contains("Critique", StringComparison.OrdinalIgnoreCase)
+                        ? "app-badge app-badge-danger"
+                        : "app-badge app-badge-warning";
+
+                    <tr>
+                        <td><strong>@p.Nom</strong></td>
+                        <td>
+                            @if (Uri.TryCreate(p.DepotUrl, UriKind.Absolute, out var repoUri) && (repoUri.Scheme == Uri.UriSchemeHttp || repoUri.Scheme == Uri.UriSchemeHttps))
+                            {
+                                <a class="app-repo-link" href="@repoUri.AbsoluteUri" target="_blank" rel="noopener noreferrer">@p.DepotUrl</a>
+                            }
+                            else
+                            {
+                                <span class="app-repo-link">@p.DepotUrl</span>
+                            }
+                        </td>
+                        <td><span class="@badgeClass">@p.CriticiteLibelle</span></td>
+                        <td>
+                            <span class="app-badge">
+                                @(p.ExposeInternet ? "Expose Internet" : "Interne")
+                            </span>
+                        </td>
+                        <td><strong>@p.NbOuvertes</strong></td>
+                        <td><strong>@p.NbEnCours</strong></td>
+                        <td>@(p.DerniereAnalyseDate.HasValue ? p.DerniereAnalyseDate.Value.ToString("dd/MM/yyyy HH:mm") : "Aucune")</td>
+                        <td>
+                            <a class="app-btn"
+                               asp-area="Dev"
+                               asp-controller="Vulnerabilites"
+                               asp-action="Index"
+                               asp-route-projetId="@p.ProjetId">
+                                Voir vulnerabilites
+                            </a>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>
