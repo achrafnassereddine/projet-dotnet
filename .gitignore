@@ -24,3 +24,4 @@ appsettings.*.json
 *.tmp
 TestResults/
 coverage*.xml
+node_modules
